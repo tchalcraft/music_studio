@@ -52,3 +52,6 @@ npm-debug.log
 # jj (Jujutsu) colocated VCS working data — git stays authoritative for GitHub.
 /.jj/
 
+
+# Python bytecode from ops/ scripts
+__pycache__/

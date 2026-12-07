@@ -14,6 +14,10 @@ issues are `#N`, PRs are `PR #N`, and Fizzy cards are `Fizzy #N`.
 
 ### Added
 - This changelog.
+- Daily Neon CU-hour monitor (`ops/neon_usage.py`, `.github/workflows/neon-usage.yml`). It logs
+  usage to #51 and fails, which emails the owner, when the burn is above 3.2 CU-h/day, the
+  month-end projection is above the 100 CU-h free cap, or usage reaches 80. Render Starter no
+  longer sleeps, so Neon may stay awake. CI only; nothing deploys.
 
 ## 2026-10-26 — `3702708` (PR #24)
 
