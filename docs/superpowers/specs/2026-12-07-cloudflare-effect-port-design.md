@@ -1,9 +1,9 @@
-# Design: Port music_studio to Effect TypeScript on Cloudflare Workers (free tier)
+# Design: Cloudflare Migrate, porting music_studio to Effect TypeScript on Cloudflare Workers (free tier)
 
 Date: 2026-12-07
-Status: exploration. Scope is agreed with the owner, and **Task 0 (spike) gates everything else**.
+Status: **ON HOLD (2026-12-07).** The owner moved Render to the paid Starter tier ($7/mo) to fix the cold starts, and kept this as the **Cloudflare Migrate** plan for later. If it resumes, Task 0 (spike) gates everything else.
 Branch: `explore/cloudflare-effect`
-Tracks: Fizzy #42 (phase card). GitHub #26 (Task 0 spike, the gate), #27–#42 (Tasks 1–16, label `cf-port`), and #43–#50 (parity gaps, fixed separately).
+Tracks: Fizzy #42 (phase card). GitHub #26 (Task 0 spike, the gate), #27–#42 (Tasks 1–16, label `cloudflare-migrate`), and #43–#50 (parity gaps, fixed separately).
 Plan: `docs/superpowers/plans/2026-12-07-cloudflare-effect-port.md`
 
 ## Context

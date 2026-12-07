@@ -1,4 +1,6 @@
-# Effect TypeScript on Cloudflare Workers port: implementation plan
+# Cloudflare Migrate (Effect TypeScript on Cloudflare Workers): implementation plan
+
+> **ON HOLD (2026-12-07):** prod moved to Render Starter ($7/mo). This plan is parked; Fizzy #42 and GitHub #26–#42 carry the `on-hold` label.
 
 > **For agentic workers:** this plan implements `docs/superpowers/specs/2026-12-07-cloudflare-effect-port-design.md`.
 > The behaviour checklist is `docs/research/2026-12-07-port-parity-inventory.md`, and the platform facts are in `docs/research/2026-12-07-cloudflare-effect-port.md`.
