@@ -100,6 +100,20 @@ config :music_studio, :stripe,
   webhook_secret: nil,
   api_base_url: "https://api.stripe.com"
 
+# Background jobs (MusicStudio.Workers.*). One node behind Supavisor: the PG notifier keeps
+# notifications in-node, so nothing depends on database LISTEN/NOTIFY. Queues are small
+# because they share the Repo pool (POOL_SIZE 5) with web requests.
+config :music_studio, Oban,
+  engine: Oban.Engines.Basic,
+  repo: MusicStudio.Repo,
+  notifier: Oban.Notifiers.PG,
+  insert_trigger: false,
+  queues: [default: 2, mailers: 1],
+  shutdown_grace_period: :timer.seconds(20),
+  lifeline: [rescue_after: {30, :minutes}],
+  pruner: [max_age: {30, :day}],
+  cron: [timezone: "America/Vancouver", crontab: []]
+
 # Use the tzdata time zone database for DateTime math (Pacific slots, DST).
 config :elixir, :time_zone_database, Tzdata.TimeZoneDatabase
 

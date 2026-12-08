@@ -18,6 +18,8 @@ defmodule MusicStudio.DataCase do
 
   using do
     quote do
+      use Oban.Testing, repo: MusicStudio.Repo
+
       alias MusicStudio.Repo
 
       import Ecto
