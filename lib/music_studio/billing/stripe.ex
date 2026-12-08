@@ -48,7 +48,7 @@ defmodule MusicStudio.Billing.Stripe do
   @doc """
   Creates a Stripe Checkout Session to pay `invoice`.
 
-  `mode: payment` for a single line item covering the invoice subtotal. The invoice id
+  `mode: payment` for a single line item covering the invoice total. The invoice id
   travels in both `client_reference_id` and `metadata[invoice_id]` so the webhook can
   reconcile the payment. (No tax is collected — Stripe Tax is intentionally not enabled.)
 
@@ -118,7 +118,7 @@ defmodule MusicStudio.Billing.Stripe do
       {"metadata[invoice_id]", invoice.id},
       {"line_items[0][quantity]", "1"},
       {"line_items[0][price_data][currency]", currency},
-      {"line_items[0][price_data][unit_amount]", invoice.subtotal_cents},
+      {"line_items[0][price_data][unit_amount]", invoice.total_cents},
       {"line_items[0][price_data][product_data][name]", line_item_name(invoice)}
     ]
   end

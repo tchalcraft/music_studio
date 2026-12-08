@@ -27,6 +27,8 @@ defmodule MusicStudioWeb.StripeWebhookControllerTest do
           "client_reference_id" => invoice.id,
           "amount_total" => 6000,
           "currency" => "cad",
+          "payment_status" => "paid",
+          "livemode" => false,
           "payment_intent" => "pi_webhook_1",
           "total_details" => %{"amount_tax" => 0}
         }
@@ -58,6 +60,23 @@ defmodule MusicStudioWeb.StripeWebhookControllerTest do
 
     assert response(conn, 200)
     assert Billing.get_invoice!(invoice.id).status == :paid
+  end
+
+  test "a verified event for a draft invoice returns 200 and records no payment", %{conn: conn} do
+    {:ok, invoice} =
+      Billing.create_invoice(%{
+        status: :draft,
+        currency: "CAD",
+        subtotal_cents: 6000,
+        total_cents: 6000
+      })
+
+    payload = completed_event(invoice)
+    conn = post_webhook(conn, payload, sign(payload))
+
+    assert response(conn, 200)
+    assert Billing.list_payments() == []
+    assert Billing.get_invoice!(invoice.id).status == :draft
   end
 
   test "a bad signature returns 400 and does not fulfill", %{conn: conn} do

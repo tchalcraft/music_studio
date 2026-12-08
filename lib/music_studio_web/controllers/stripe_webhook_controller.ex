@@ -15,7 +15,15 @@ defmodule MusicStudioWeb.StripeWebhookController do
   alias MusicStudio.Billing.Stripe
 
   # Permanent problems: retrying won't help, so ack with 200 (but log loudly).
-  @permanent_errors [:invoice_not_found, :missing_invoice_reference, :missing_session_id]
+  @permanent_errors [
+    :invoice_not_found,
+    :missing_invoice_reference,
+    :missing_session_id,
+    :not_paid,
+    :currency_mismatch,
+    :livemode_mismatch,
+    :invoice_not_payable
+  ]
 
   def handle(conn, _params) do
     payload = raw_body(conn)

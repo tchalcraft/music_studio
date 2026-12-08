@@ -23,8 +23,8 @@ defmodule MusicStudio.Billing.Checkout do
   `tax_cents`/`total_cents` and marks it `:paid`, and records an analytics event.
 
   Returns `{:ok, payment}`, `{:ok, :already_fulfilled}` if this session was already
-  processed, or `{:error, reason}` (`:invoice_not_found`, `:missing_invoice_reference`, or
-  a changeset).
+  processed, or `{:error, reason}` (`:invoice_not_found`, `:missing_invoice_reference`,
+  `:not_paid`, `:livemode_mismatch`, `:currency_mismatch`, `:invoice_not_payable`, or a changeset).
   """
   @spec fulfill_session(map()) ::
           {:ok, Payment.t()} | {:ok, :already_fulfilled} | {:error, term()}
@@ -38,24 +38,51 @@ defmodule MusicStudio.Billing.Checkout do
   def fulfill_session(_session), do: {:error, :missing_session_id}
 
   defp do_fulfill(session_id, session) do
-    case invoice_reference(session) do
-      nil ->
-        {:error, :missing_invoice_reference}
+    with :ok <- validate_session(session),
+         invoice_id when not is_nil(invoice_id) <- invoice_reference(session) do
+      Multi.new()
+      |> Multi.run(:invoice, fn repo, _ -> fetch_invoice(repo, invoice_id) end)
+      |> Multi.run(:payable, fn _repo, %{invoice: invoice} -> check_payable(invoice, session) end)
+      |> Multi.insert(:payment, fn %{invoice: invoice} ->
+        payment_changeset(invoice, session_id, session)
+      end)
+      |> Multi.update(:paid_invoice, fn %{invoice: invoice} ->
+        invoice_changeset(invoice, session)
+      end)
+      |> Multi.run(:event, fn _repo, %{invoice: invoice, payment: payment} ->
+        record_event(invoice, payment, session_id, session)
+      end)
+      |> Repo.transaction()
+      |> handle_result(session_id)
+    else
+      nil -> {:error, :missing_invoice_reference}
+      {:error, _reason} = error -> error
+    end
+  end
 
-      invoice_id ->
-        Multi.new()
-        |> Multi.run(:invoice, fn repo, _ -> fetch_invoice(repo, invoice_id) end)
-        |> Multi.insert(:payment, fn %{invoice: invoice} ->
-          payment_changeset(invoice, session_id, session)
-        end)
-        |> Multi.update(:paid_invoice, fn %{invoice: invoice} ->
-          invoice_changeset(invoice, session)
-        end)
-        |> Multi.run(:event, fn _repo, %{invoice: invoice, payment: payment} ->
-          record_event(invoice, payment, session_id, session)
-        end)
-        |> Repo.transaction()
-        |> handle_result(session_id)
+  defp validate_session(session) do
+    cond do
+      session["payment_status"] != "paid" -> {:error, :not_paid}
+      session["livemode"] != live_key?() -> {:error, :livemode_mismatch}
+      true -> :ok
+    end
+  end
+
+  defp live_key? do
+    key = Application.get_env(:music_studio, :stripe, [])[:secret_key] || ""
+    String.starts_with?(key, "sk_live_")
+  end
+
+  defp check_payable(%Invoice{} = invoice, session) do
+    cond do
+      invoice.status not in [:open, :overdue] ->
+        {:error, :invoice_not_payable}
+
+      String.downcase(invoice.currency || "") != String.downcase(session["currency"] || "") ->
+        {:error, :currency_mismatch}
+
+      true ->
+        {:ok, :payable}
     end
   end
 

@@ -27,7 +27,12 @@ defmodule MusicStudio.Billing.StripeTest do
 
   describe "create_checkout_session/2" do
     test "posts a Checkout Session with Stripe Tax and returns {id, url}" do
-      invoice = %Invoice{id: Ecto.UUID.generate(), currency: "CAD", subtotal_cents: 6000}
+      invoice = %Invoice{
+        id: Ecto.UUID.generate(),
+        currency: "CAD",
+        subtotal_cents: 6000,
+        total_cents: 6000
+      }
 
       Req.Test.stub(Stripe, fn conn ->
         {:ok, body, conn} = Plug.Conn.read_body(conn)
@@ -55,8 +60,37 @@ defmodule MusicStudio.Billing.StripeTest do
                )
     end
 
+    test "charges the invoice total, not the subtotal" do
+      invoice = %Invoice{
+        id: Ecto.UUID.generate(),
+        currency: "CAD",
+        subtotal_cents: 6000,
+        tax_cents: 780,
+        total_cents: 6780
+      }
+
+      Req.Test.stub(Stripe, fn conn ->
+        {:ok, body, conn} = Plug.Conn.read_body(conn)
+        decoded = URI.decode(body)
+        assert decoded =~ "line_items[0][price_data][unit_amount]=6780"
+        refute decoded =~ "unit_amount]=6000"
+        Req.Test.json(conn, %{"id" => "cs_test_total", "url" => "https://x/pay"})
+      end)
+
+      assert {:ok, %{id: "cs_test_total"}} =
+               Stripe.create_checkout_session(invoice,
+                 success_url: "https://x/success",
+                 cancel_url: "https://x/cancel"
+               )
+    end
+
     test "surfaces a Stripe API error" do
-      invoice = %Invoice{id: Ecto.UUID.generate(), currency: "CAD", subtotal_cents: 6000}
+      invoice = %Invoice{
+        id: Ecto.UUID.generate(),
+        currency: "CAD",
+        subtotal_cents: 6000,
+        total_cents: 6000
+      }
 
       Req.Test.stub(Stripe, fn conn ->
         conn

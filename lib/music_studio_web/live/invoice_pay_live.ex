@@ -118,7 +118,7 @@ defmodule MusicStudioWeb.InvoicePayLive do
                 <dl class="ms-list" style="margin-top:1.5rem">
                   <div style="display:flex;justify-content:space-between">
                     <dt>Amount due</dt>
-                    <dd id="invoice-subtotal">{money(@invoice.subtotal_cents, @invoice.currency)}</dd>
+                    <dd id="invoice-subtotal">{money(@invoice.total_cents, @invoice.currency)}</dd>
                   </div>
                 </dl>
 
