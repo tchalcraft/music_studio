@@ -371,11 +371,32 @@ config :music_studio, :stripe, req_plug: {Req.Test, MusicStudio.Billing.Stripe}
 - Raw body must be cached (Plug.Parsers consumes it). `MusicStudioWeb.CacheBodyReader` stashes it in `conn.assigns.raw_body`.
 - Verify: parse `Stripe-Signature` header (`t=timestamp, v1=signatures`), HMAC-SHA256 of `"#{t}.#{payload}"`, constant-time compare, reject if `|now - t| > 300s`.
 
+**Status and go-live (checked read-only 2026-12-08)**:
+- Prod runs **test** keys. `STRIPE_WEBHOOK_SECRET` is not set on Render and no webhook endpoint is registered.
+- The Stripe account is not activated (`charges_enabled`, `payouts_enabled` and `details_submitted` are all false).
+- Card payment is hidden unless `CARD_PAYMENTS_ENABLED=true`. Until then the pay page shows Interac e-Transfer instructions with `Reference: <last 8 of invoice id>`.
+- **Go-live checklist**: finish Stripe onboarding, set live keys on Render, register the webhook endpoint `https://<domain>/webhooks/stripe`, set `STRIPE_WEBHOOK_SECRET`, set `CARD_PAYMENTS_ENABLED=true`, deploy.
+- **Fulfillment checks**: `Checkout.fulfill_session/1` refuses unpaid sessions, currency or livemode mismatches, and invoices that aren't open or overdue. The webhook still acks 200. Checkout charges the invoice `total_cents`.
+
+**Dev (fake checkout)**: dev and test use `Billing.FakeProvider` instead of Stripe (compiled only when `:fake_payments` is set). Open an invoice's pay page, click Pay, then click "Simulate success" on `/fake-checkout/<token>`.
+
 **Gotchas**:
 - **Raw body needed**: webhook verification fails silently if the body was consumed. Use the `CacheBodyReader` (wired in endpoint config).
 - **Timestamp replay protection**: signatures older than 5 min are rejected. Clock skew can cause issues; ensure server time is in sync (NTP).
 - **Idempotent fulfillment**: a unique constraint on `payments.stripe_checkout_session_id` (where not null) + a pre-check ensures that a retry of a webhook (Stripe retries failed webhooks) doesn't double-fulfill.
 - **Worktree secrets**: `config/dev.secret.exs` is per-worktree (git-ignored). Each new worktree needs Stripe keys if you want to test locally. Copy from the main checkout or add `.envrc` to `.worktreeinclude`.
+
+---
+
+### Oban (background jobs)
+
+**What it is**: Postgres-backed job queue (Basic engine). No jobs are scheduled yet; later billing phases add cron entries, in America/Vancouver time.
+
+- **Queues**: `default` (2 workers) and `mailers` (1 worker).
+- **Notifier**: the PG notifier (`Oban.Notifiers.PG`), not Postgres LISTEN/NOTIFY. Prod goes through the Supavisor pooler, which doesn't support LISTEN/NOTIFY reliably.
+- **Pool**: jobs share the `MusicStudio.Repo` pool (`POOL_SIZE` 5), so keep queue concurrency low.
+- **Dev**: cron is off unless `OBAN_DEV_CRON=1`.
+- **Test**: `testing: :manual`, so jobs only run when a test drains the queue.
 
 ---
 

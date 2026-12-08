@@ -13,6 +13,8 @@ issues are `#N`, PRs are `PR #N`, and Fizzy cards are `Fizzy #N`.
 ## Unreleased
 
 ### Changed
+- Card checkout is mocked in dev; in production the pay page shows e-transfer instructions until
+  Stripe is activated (`CARD_PAYMENTS_ENABLED=true`).
 - The production database moves from Neon to **Supabase Free** (Postgres 17, us-west-2, through the
   Supavisor session pooler). Render Starter is always on, which pinned Neon awake at about 6 CU-h/day
   against its 100/month cap. Supabase has no compute meter. The DB connection trusts Supabase's root CA
@@ -20,11 +22,18 @@ issues are `#N`, PRs are `PR #N`, and Fizzy cards are `Fizzy #N`.
   `render.yaml` now says `plan: starter`, and CI tests on Postgres 17.
 
 ### Added
+- Background jobs via Oban (no jobs scheduled yet).
+- Append-only audit log table.
+- `/admin` area behind the admin login.
 - This changelog.
 - Daily Neon CU-hour monitor (`ops/neon_usage.py`, `.github/workflows/neon-usage.yml`). It logs
   usage to #51 and fails, which emails the owner, when the burn is above 3.2 CU-h/day, the
   month-end projection is above the 100 CU-h free cap, or usage reaches 80. Render Starter no
   longer sleeps, so Neon may stay awake. CI only; nothing deploys.
+
+### Security
+- Stricter Stripe fulfillment checks. Unpaid sessions, currency or livemode mismatches, and
+  invoices that aren't open or overdue are refused (the webhook still acks 200).
 
 ## 2026-10-26 — `3702708` (PR #24)
 

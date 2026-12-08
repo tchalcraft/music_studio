@@ -20,7 +20,7 @@ defmodule MusicStudio.ObanSetupTest do
 
   test "jobs persist to oban_jobs and run on demand" do
     {:ok, _job} = %{n: 7} |> EchoWorker.new() |> Oban.insert()
-    assert_enqueued worker: EchoWorker, args: %{n: 7}
+    assert_enqueued(worker: EchoWorker, args: %{n: 7})
     assert {:ok, 7} = perform_job(EchoWorker, %{n: 7})
   end
 end
