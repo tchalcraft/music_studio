@@ -3,7 +3,7 @@
 _2026-12-07_
 
 > **Prerequisite (2026-12-07):** the database moves from Neon to **Supabase Free** before
-> Phase 1. The project is in `ca-central-1`, connects through the Supavisor session pooler
+> Phase 1. The project is in `us-west-2` (Oregon), in the same region as Render, and connects through the Supavisor session pooler
 > on port 5432 (IPv4), and the Supabase Data API is turned off. Neon's metered compute and
 > an always-on Render Starter service would exhaust the free tier around Dec 20. The
 > migration plan is `Tristan/docs/superpowers/plans/2026-12-07-neon-to-supabase.md`. The
@@ -466,8 +466,10 @@ Oban cron does not backfill missed runs, so every job is a unique, idempotent ca
   a scoring signal at most, never trust.
 - **CRA (confirm with an accountant).**
   - Keep records for 6 years.
-  - The database is in Canada (Supabase `ca-central-1`). Copies held outside Canada (R2,
-    Resend, Gmail) must be accessible from Canada.
+  - The database is in the US (Supabase `us-west-2`, chosen 2026-12-08 to sit next to
+    Render). Ask the accountant whether US-hosted books are acceptable when they're
+    accessible from Canada. The same question covers the other copies outside Canada
+    (R2, Resend, Gmail).
   - We assume a calendar fiscal year.
   - Year-end statements are informational: the children's arts tax credit has ended.
 - **Sibling matching** may create duplicate students. The admin merge handles this.
