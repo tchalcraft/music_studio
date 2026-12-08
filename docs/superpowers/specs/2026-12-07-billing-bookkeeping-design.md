@@ -2,6 +2,13 @@
 
 _2026-12-07_
 
+> **Prerequisite (2026-12-07):** the database moves from Neon to **Supabase Free** before
+> Phase 1. The project is in `ca-central-1`, connects through the Supavisor session pooler
+> on port 5432 (IPv4), and the Supabase Data API is turned off. Neon's metered compute and
+> an always-on Render Starter service would exhaust the free tier around Dec 20. The
+> migration plan is `Tristan/docs/superpowers/plans/2026-12-07-neon-to-supabase.md`. The
+> database-specific parts of this spec below assume that setup.
+
 ## Context
 
 The studio bills families **monthly in arrears**. Families pay by Interac e-transfer, cash,
@@ -153,7 +160,8 @@ by its own Fizzy card.
 **Resend:** check that the plan includes inbound, and note its quotas and how long
 received mail is kept.
 
-**Neon:** record the baseline CU-hours.
+**Database:** confirm the Supabase migration is complete and the nightly encrypted
+`pg_dump` to R2 is running (both come from the migration plan).
 
 **Render:** confirm the Starter plan. `render.yaml` still says `plan: free`; fix it.
 
@@ -168,15 +176,20 @@ received mail is kept.
   `processed_at`, `attempts`, `last_error`), unique on `(provider, external_id)`.
 
 **Oban config:**
-- `notifier: Oban.Notifiers.PG` and `insert_trigger: false`. LISTEN/NOTIFY doesn't work
-  behind Neon's PgBouncer, and on a single node, staging falls back to polling.
+- `notifier: Oban.Notifiers.PG` and `insert_trigger: false`. The PG notifier works inside
+  a single node without any database LISTEN/NOTIFY. So it keeps working whether the app
+  connects through Supavisor's session mode (5432) or transaction mode (6543). Oban's
+  polling is free on Supabase, which has no compute meter, and it counts as the database
+  activity that stops a Free project from pausing.
 - Queues `default: 3` and `mailers: 2`.
 - Pruner keeps 30 days. Lifeline is on. `shutdown_grace_period` is 20 s.
 - `testing: :manual` in test.
-- Cron is off in dev, because dev shares Neon.
+- Cron is off in dev by default (dev moves to a local Postgres 17), so a dev server never
+  sends real invoices or reminders.
 
 **Supervision:** start Oban after `RateLimit` and before Beacon and Endpoint
-(`application.ex`). Raise `POOL_SIZE` to 10.
+(`application.ex`). Raise `POOL_SIZE` to 10, unless that exceeds Supavisor's
+session-mode connection cap for two instances during an overlapping Render deploy.
 
 **Webhooks:** `Webhooks.ingest/4` inserts the event and enqueues `ProcessWorker` in a
 single `Ecto.Multi`.
@@ -417,7 +430,8 @@ immutable; regenerating creates a new version.
 
 **Workers:**
 - `MonthlyExport` (09:00, catches up from the 5th) emails the CSVs to the owner, which
-  gives a copy outside Neon. R2 is optional.
+  gives a readable copy outside the database. The migration plan's nightly encrypted
+  `pg_dump` to R2 is the full backup, because Supabase Free has none.
 - `AnnualExport` (Jan 15) exports the prior year and emails each account a year-end
   statement link.
 
@@ -439,16 +453,21 @@ Oban cron does not backfill missed runs, so every job is a unique, idempotent ca
 
 ## Risks and things to confirm
 
-- **Neon CU-hours.** Oban polling keeps Neon awake, which costs about 180 CU-hrs a month
-  at 0.25 CU against the free cap of 100. The Render Starter Ecto pool probably does this
-  already. Measure in phase 0 and again after phase 1. Mitigations: fewer queues, a longer
-  stage interval, or Neon Launch.
+- **Supabase Free limits.**
+  - A project pauses after about 7 days without real queries, and resuming is manual.
+    The always-on app and Oban prevent that, and the nightly backup job doubles as pause
+    detection.
+  - The database cap is 500 MB (today it's 35 MB).
+  - There are no platform backups, so the R2 `pg_dump` is mandatory.
+  - The Data API must stay off. With it on, PostgREST would expose `public` tables, which
+    have no row-level security, to anyone holding the anon key.
 - **Resend inbound.** Plan limits and retention are unconfirmed. Interac templates vary by
   bank, so collect redacted real samples early. DKIM/ARC headers after Gmail forwarding are
   a scoring signal at most, never trust.
 - **CRA (confirm with an accountant).**
   - Keep records for 6 years.
-  - Records held outside Canada (Neon, R2, Resend) must be accessible from Canada.
+  - The database is in Canada (Supabase `ca-central-1`). Copies held outside Canada (R2,
+    Resend, Gmail) must be accessible from Canada.
   - We assume a calendar fiscal year.
   - Year-end statements are informational: the children's arts tax credit has ended.
 - **Sibling matching** may create duplicate students. The admin merge handles this.
