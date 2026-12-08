@@ -80,4 +80,60 @@ defmodule MusicStudioWeb.InvoicePayLiveTest do
     {:ok, view, _} = live(conn, ~p"/invoices/#{invoice.id}/pay")
     refute has_element?(view, "#pay-now")
   end
+
+  describe "pay event guard" do
+    defmodule SpyProvider do
+      @behaviour MusicStudio.Billing.PaymentProvider
+      def create_checkout_session(_invoice, _opts) do
+        send(:persistent_term.get({__MODULE__, :pid}), :provider_called)
+        {:ok, %{id: "cs_spy", url: "http://spy/checkout"}}
+      end
+    end
+
+    setup do
+      :persistent_term.put({SpyProvider, :pid}, self())
+      original = Application.fetch_env!(:music_studio, :payments)
+      Application.put_env(:music_studio, :payments, Keyword.put(original, :provider, SpyProvider))
+
+      on_exit(fn ->
+        Application.put_env(:music_studio, :payments, original)
+        :persistent_term.erase({SpyProvider, :pid})
+      end)
+    end
+
+    test "a draft invoice starts no checkout", %{conn: conn} do
+      invoice = create_invoice(:draft)
+      {:ok, view, _} = live(conn, ~p"/invoices/#{invoice.id}/pay")
+      assert render_click(view, "pay", %{}) =~ "can&#39;t be paid by card"
+      refute_received :provider_called
+    end
+
+    test "an open invoice with card payments off starts no checkout", %{conn: conn} do
+      original = Application.fetch_env!(:music_studio, :payments)
+
+      Application.put_env(
+        :music_studio,
+        :payments,
+        Keyword.put(original, :card_payments_enabled, false)
+      )
+
+      invoice = create_invoice(:open)
+      {:ok, view, _} = live(conn, ~p"/invoices/#{invoice.id}/pay")
+      assert render_click(view, "pay", %{}) =~ "can&#39;t be paid by card"
+      refute_received :provider_called
+    end
+
+    test "a not-found invoice doesn't crash or start checkout", %{conn: conn} do
+      {:ok, view, _} = live(conn, ~p"/invoices/#{Ecto.UUID.generate()}/pay")
+      assert render_click(view, "pay", %{}) =~ "invoice-not-found"
+      refute_received :provider_called
+    end
+  end
+
+  test "shows a reference: the last 8 characters of the id, uppercased", %{conn: conn} do
+    invoice = create_invoice(:open)
+    ref = invoice.id |> String.slice(-8, 8) |> String.upcase()
+    {:ok, view, _} = live(conn, ~p"/invoices/#{invoice.id}/pay")
+    assert has_element?(view, "#invoice-reference", "Reference: #{ref}")
+  end
 end

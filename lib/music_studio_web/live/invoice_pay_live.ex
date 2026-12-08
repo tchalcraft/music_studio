@@ -26,7 +26,11 @@ defmodule MusicStudioWeb.InvoicePayLive do
   end
 
   @impl true
-  def handle_event("pay", _params, socket) do
+  def handle_event(
+        "pay",
+        _params,
+        %{assigns: %{card_payments: true, payable: true, invoice: %{}}} = socket
+      ) do
     invoice = socket.assigns.invoice
 
     opts = [
@@ -43,6 +47,14 @@ defmodule MusicStudioWeb.InvoicePayLive do
          assign(socket, :error, "We couldn't start checkout just now. Please try again.")}
     end
   end
+
+  def handle_event("pay", _params, socket) do
+    {:noreply, assign(socket, :error, "This invoice can't be paid by card right now.")}
+  end
+
+  # Short, human-quotable reference (invoices have no number until Phase 4): the last 8
+  # characters of the id, which are random in a UUIDv7.
+  defp reference(%{id: id}), do: id |> String.slice(-8, 8) |> String.upcase()
 
   defp payable?(%{status: status}), do: status in [:open, :overdue]
   defp payable?(_), do: false
@@ -101,6 +113,8 @@ defmodule MusicStudioWeb.InvoicePayLive do
                 <p class="ms-eyebrow">Music Studio</p>
                 <h1 class="ms-card__title">Pay your invoice</h1>
 
+                <p class="ms-note" id="invoice-reference">Reference: {reference(@invoice)}</p>
+
                 <dl class="ms-list" style="margin-top:1.5rem">
                   <div style="display:flex;justify-content:space-between">
                     <dt>Amount due</dt>
@@ -131,8 +145,9 @@ defmodule MusicStudioWeb.InvoicePayLive do
                 >
                   <h2 class="ms-card__title">Pay by Interac e-Transfer</h2>
                   <p class="ms-note">
-                    Send {money(@invoice.total_cents, @invoice.currency)} to <strong>{MusicStudio.Scheduling.studio_identity().email}</strong>, with this
-                    invoice's reference in the message.
+                    Send {money(@invoice.total_cents, @invoice.currency)} to <strong>{MusicStudio.Scheduling.studio_identity().email}</strong>, with reference
+                    <strong>{reference(@invoice)}</strong>
+                    in the message.
                   </p>
                 </div>
               </div>
