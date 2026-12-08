@@ -30,10 +30,18 @@ defmodule MusicStudio.Repo.Migrations.CreateAuditEvents do
     BEFORE UPDATE OR DELETE ON audit_events
     FOR EACH ROW EXECUTE FUNCTION audit_events_append_only();
     """
+
+    # Row-level triggers don't fire for TRUNCATE; it needs its own statement-level trigger.
+    execute """
+    CREATE TRIGGER audit_events_no_truncate
+    BEFORE TRUNCATE ON audit_events
+    FOR EACH STATEMENT EXECUTE FUNCTION audit_events_append_only();
+    """
   end
 
   def down do
+    # Dropping the table drops both triggers; only then can the function go.
     drop table(:audit_events)
-    execute "DROP FUNCTION audit_events_append_only()"
+    execute "DROP FUNCTION IF EXISTS audit_events_append_only()"
   end
 end
