@@ -151,41 +151,56 @@ PORT=4001 mix phx.server  # Run multiple servers (in separate worktrees) on diff
 
 ---
 
-### Neon Postgres
+### Supabase Postgres (prod, since 2026-12-08)
 
-**What it is**: PostgreSQL hosted on **Neon**, a Postgres cloud with copy-on-write branching. The app uses one logical Postgres instance (the Neon free tier) split into **dev** and **prod** branches so the app doesn't accidentally overwrite production data during development.
+**What it is**: PostgreSQL 17 on **Supabase Free** in `us-west-2` (Oregon, the same region as Render). It has no compute meter, so the always-on Render Starter app costs nothing.
 
-**Credentials**:
-- **Dev**: `DATABASE_URL` env var pointing to the dev branch. Set it in the project `.envrc` (git-ignored, loaded by `direnv allow`).
-- **Prod**: `DATABASE_URL` env var (Render secret) pointing to the prod branch. Provisioned at https://console.neon.tech.
+The DB moved from Neon on 2026-12-08. Neon Free bills CU-hours for awake time, and the always-on pool burned about 6/day against a cap of 100/month. The plan is in the Tristan repo: `docs/superpowers/plans/2026-12-07-neon-to-supabase.md`.
 
-**Configure**:
-- **Dev** (`config/dev.exs`): uses `DATABASE_URL` if set, else falls back to local Postgres.
-- **Prod** (`config/runtime.exs`): requires `DATABASE_URL`, applies Neon-specific Postgres settings:
-  ```elixir
-  ssl: [verify: :verify_none],   # ← Neon's cert is self-signed; skip verification
-  prepare: :unnamed,             # ← PgBouncer in transaction mode; named prepared statements cause conflicts
-  pool_size: 5,                  # ← Free tier: keep it small
-  ```
+**Connection**: through the **Supavisor shared pooler in SESSION mode**:
 
-**URLs**:
-- **Pooled endpoint** (`-pooler` in the URL) — use for short-lived connections and web apps. Neon uses PgBouncer in transaction mode, so `:unnamed` prepared statements are required.
-- **Direct endpoint** (no `-pooler`) — for long-running connections (not used here).
-
-**Dev usage**:
-```bash
-# Set DATABASE_URL from .envrc, then:
-mix ecto.migrate      # Migrates the dev branch
-mix ecto.rollback     # Rolls back one migration
-mix ecto.reset        # Drops, creates, migrates fresh
-
-# Query the current database:
-psql "$DATABASE_URL"  # Connect to whatever DATABASE_URL points to
+```
+postgresql://postgres.<ref>:<password>@aws-0-us-west-2.pooler.supabase.com:5432/postgres
 ```
 
-**Prod**:
-- Migrations run automatically on boot (Dockerfile `CMD: bin/migrate && bin/seed && bin/server`).
-- Schema is **append-only events** (immutable lesson/payment facts) + CMS content (Beacon) + reference data (catalog). No custom backups needed — Neon's free tier includes automatic snapshots.
+- Direct `db.<ref>.supabase.co` is IPv6-only, and Render needs IPv4, so always use the pooler.
+- Session mode holds one server connection per client, and a deploy briefly runs two instances. Keep `POOL_SIZE` at 5.
+- Transaction mode (port 6543) also works, because `prepare: :unnamed` is already set.
+
+**TLS**: Supabase signs the pooler cert with its own **Supabase Root 2021 CA**. The app trusts the OS store plus `priv/certs/supabase-prod-ca-2021.crt`, and keeps `verify_peer` and the hostname check. See `priv/certs/README.md` for the fingerprint and the 2031 expiry.
+
+**Credentials** (never committed):
+- **Prod**: the Render secret `DATABASE_URL` holds the session-pooler URL.
+- **Local**: in Tristan `.envrc`. `SUPABASE_DATABASE_URL` is built from `SUPABASE_DB_PASSWORD`. Deliberately **not** `DATABASE_URL`; see Gotchas.
+- **GitHub Actions**: secrets `SUPABASE_DATABASE_URL` and `SUPABASE_SECRET_KEY`. Variables `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_JWKS_URL`, `SUPABASE_DB_HOST` and `SUPABASE_DB_USER`.
+
+**Security**:
+- `public` is **not exposed** through the Supabase Data API (PostgREST).
+- `anon` and `authenticated` have no grants on `public`, including default privileges for future tables.
+
+Don't re-expose `public`. Its tables have no RLS and hold student PII.
+
+**Free-plan limits to watch**:
+- 500 MB DB (we use about 35 MB).
+- The project **pauses after ~7 days of no DB activity**, and resuming is manual in the dashboard. The always-on app prevents this.
+- **No automatic backups or PITR.** Take a manual `pg_dump` before risky changes. A nightly encrypted dump to R2 is planned.
+
+**Dev**: `config/dev.exs` uses `DATABASE_URL` from `.envrc` if set (still the Neon dev branch until dev moves to local Postgres 17), else local Postgres.
+
+**Dump / restore** (pg 18 client tools via `nix shell nixpkgs#postgresql_18`; never brew):
+
+```bash
+pg_dump "$URL?sslmode=require" -n public --no-owner --no-privileges --quote-all-identifiers -f dump.sql
+# Supabase already has `public`, so strip CREATE/COMMENT ON SCHEMA "public" from the dump.
+# Create btree_gist first (-n skips extensions), then restore in one transaction:
+psql "$SUPABASE_DATABASE_URL?sslmode=require" -c "create extension if not exists btree_gist with schema public"
+psql "$SUPABASE_DATABASE_URL?sslmode=require" -v ON_ERROR_STOP=1 -1 -f dump.sql
+```
+
+- After a restore, re-run the `anon`/`authenticated` revokes.
+- Postgres 18 stores NOT NULL as `pg_constraint` rows (type `n`) and 17 doesn't, so compare constraint counts without type `n`.
+
+**Prod**: migrations run on boot (Dockerfile `CMD: bin/migrate && bin/seed && bin/server`).
 
 **Gotchas**:
 - **Database URL override gotcha**: `direnv exec env DATABASE_URL="..." mix run …` doesn't work as expected — `direnv exec` loads `.envrc` **after** the inline `DATABASE_URL`, overriding it. Correct form: `direnv exec env DATABASE_URL="..." mise exec -- mix run …` (inline **after** `direnv`). Always verify which database you're connected to by logging the endpoint. See `lessons.md` (2026-09-04).
@@ -209,7 +224,7 @@ services:
     envVars:
       - PHX_SERVER=true
       - POOL_SIZE=5              # ← Small; keep DB connections low
-      - DATABASE_URL             # ← Neon prod branch (set in Render dashboard)
+      - DATABASE_URL             # ← Supabase session pooler (set in Render dashboard)
       - SECRET_KEY_BASE          # ← Generated once, never rotate (breaks encrypted sessions)
       - PHX_HOST                 # ← Your public domain (e.g. tristanchalcraftmusic.com)
       - INQUIRY_TO_EMAIL / INQUIRY_FROM_EMAIL
@@ -220,7 +235,7 @@ services:
 ```
 
 **Secrets** (set in Render dashboard, NOT committed):
-- `DATABASE_URL`: pooled Neon connection string for prod branch.
+- `DATABASE_URL`: Supabase Supavisor session-pooler URL (port 5432).
 - `SECRET_KEY_BASE`: generated once (e.g. `mix phx.gen.secret`), never rotate.
 - `PHX_HOST`: public domain (e.g. `tristanchalcraftmusic.com`).
 - Email, Stripe, Google Calendar keys: see below.
@@ -629,7 +644,7 @@ npx bombadil browser test --time-limit=2m https://tristanchalcraftmusic.com
 
 | Var | Required? | Use |
 |-----|-----------|-----|
-| `DATABASE_URL` | Yes | Neon pooled connection string (prod branch) |
+| `DATABASE_URL` | Yes | Supabase Supavisor session-pooler URL (port 5432) |
 | `SECRET_KEY_BASE` | Yes | Generated once, never rotate (cookie signing) |
 | `PHX_HOST` | Yes | Public domain (tristanchalcraftmusic.com) |
 | `PHX_SERVER` | Yes | "true" (enable server mode in release) |
@@ -653,7 +668,8 @@ npx bombadil browser test --time-limit=2m https://tristanchalcraftmusic.com
 - **Phoenix**: https://www.phoenixframework.org/
 - **Phoenix deployment**: https://hexdocs.pm/phoenix/deployment.html
 - **Render**: https://render.com/docs
-- **Neon**: https://neon.tech/docs
+- **Supabase**: https://supabase.com/docs (prod DB since 2026-12-08)
+- **Neon**: https://neon.tech/docs (prod DB until 2026-12-08; dev branch for now)
 - **Stripe API**: https://stripe.com/docs/api
 - **Google Calendar API**: https://developers.google.com/calendar/api
 - **Project lessons**: `/lessons.md` (2026-08 to 2026-09 entries detail Beacon setup, Stripe, availability, CI)

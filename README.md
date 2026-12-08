@@ -11,7 +11,7 @@ with a CMS so content can be edited without a developer.
 - **Phoenix 1.7 + Phoenix LiveView 1.2** on the **Bandit** HTTP server.
   > Phoenix is held at `~> 1.7` because Beacon CMS 0.5.1 uses a Phoenix API removed in
   > 1.8. LiveView 1.2 supports 1.7, so it stays. See `../lessons.md` (2026-08-30).
-- **PostgreSQL via Ecto** — **Neon** (hosted) in development, from `DATABASE_URL`.
+- **PostgreSQL via Ecto**. Prod is **Supabase** (hosted, Free); dev reads `DATABASE_URL`.
 - **Beacon CMS** (`beacon` + `beacon_live_admin`) — DB-backed pages/layouts/components;
   admin at [`/cms`](http://localhost:4000/cms). Mounted as a catch-all behind the
   hand-built home page (`HomeLive`), which currently owns `/`.
@@ -107,27 +107,27 @@ stack, and commands.
 ## Deploying
 
 **Live at [tristanchalcraftmusic.com](https://tristanchalcraftmusic.com).** Production runs
-as an OTP release in a Docker container on **Render's free tier**, in front of the **Neon**
-`production` branch, with **Resend** for email. DNS is on **Porkbun** and points straight at
-Render (Render issues the TLS cert) — no CDN layer in front for now.
+as an OTP release in a Docker container on **Render Starter** (always on), backed by
+**Supabase** Postgres (Free), with **Resend** for email. Cloudflare sits in front (DNS, WAF,
+Turnstile, origin guard).
 
 - **`Dockerfile`** — multi-stage OTP release on **Debian bookworm**, pinned to the dev
   toolchain (Elixir 1.18.4 / OTP 28) because this Phoenix 1.7 + Beacon stack is
   version-sensitive. It compiles the app *before* assets (LiveView colocated hooks), ships
   the esbuild/tailwind binaries into the runner (Beacon compiles page JS/CSS at runtime),
   and runs migrations then boots the server (`CMD` → `bin/migrate && bin/server`).
-- **`render.yaml`** — Render Blueprint: one `plan: free` Docker web service, built from this
+- **`render.yaml`** — Render Blueprint: one `plan: starter` Docker web service, built from this
   repo's `main`.
-- **Env vars** (set in Render, never committed): `PHX_SERVER=true`, `DATABASE_URL` (Neon
-  pooled URL), `SECRET_KEY_BASE` (`mix phx.gen.secret`), `PHX_HOST`, `POOL_SIZE=5`,
+- **Env vars** (set in Render, never committed): `PHX_SERVER=true`, `DATABASE_URL` (Supabase
+  session-pooler URL), `SECRET_KEY_BASE` (`mix phx.gen.secret`), `PHX_HOST`, `POOL_SIZE=5`,
   `RESEND_API_KEY`, `INQUIRY_TO_EMAIL` / `INQUIRY_FROM_EMAIL`, and `STRIPE_SECRET_KEY`.
-  `config/runtime.exs` reads these and applies Neon's SSL + `prepare: :unnamed` (PgBouncer
-  transaction mode), a `check_origin` allow-list, and the Resend mailer.
+  `config/runtime.exs` reads these and applies verified SSL (OS store + Supabase's root CA),
+  `prepare: :unnamed`, a `check_origin` allow-list, and the Resend mailer.
 - **Beacon boot:** `page_warming: :none` so pages compile lazily on first request rather
   than blocking boot (the free tier's CPU can't warm them within Beacon's timeout).
-- **Free-tier notes:** the service sleeps after ~15 min idle (slow first request); the DB
-  stays on Neon free (not Render Postgres). Media currently lives as Postgres BLOBs — offload
-  to object storage (e.g. Cloudflare R2) later if Neon storage gets tight.
+- **Plan notes:** Render Starter never sleeps. Supabase Free has no compute meter, but it has a
+  500 MB cap, pauses after about 7 idle days, and has **no automatic backups** (see
+  `docs/runbook.md`). Media lives as Postgres BLOBs; offload it to R2 if storage gets tight.
 
 Full deployment/DNS/TLS runbook: `../docs/architecture.md` (Deployment section) and
 `../checkpoint.md`. General Phoenix deploy docs: https://phoenix.hexdocs.pm/deployment.html.

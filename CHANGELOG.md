@@ -12,6 +12,13 @@ issues are `#N`, PRs are `PR #N`, and Fizzy cards are `Fizzy #N`.
 
 ## Unreleased
 
+### Changed
+- The production database moves from Neon to **Supabase Free** (Postgres 17, us-west-2, through the
+  Supavisor session pooler). Render Starter is always on, which pinned Neon awake at about 6 CU-h/day
+  against its 100/month cap. Supabase has no compute meter. The DB connection trusts Supabase's root CA
+  (`priv/certs/`) as well as the OS store, so it still verifies the server and works on either host.
+  `render.yaml` now says `plan: starter`, and CI tests on Postgres 17.
+
 ### Added
 - This changelog.
 - Daily Neon CU-hour monitor (`ops/neon_usage.py`, `.github/workflows/neon-usage.yml`). It logs

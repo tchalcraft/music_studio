@@ -77,7 +77,7 @@ defmodule MusicStudioWeb.Router do
       ]
   end
 
-  # Beacon public site — CMS-managed pages, backed by MusicStudio.Repo (Neon in dev).
+  # Beacon public site — CMS-managed pages, backed by MusicStudio.Repo (the app DB).
   # A catch-all, so it MUST be last. Serves every path except the ones declared above.
   scope "/", MusicStudioWeb do
     pipe_through [:browser, :beacon]

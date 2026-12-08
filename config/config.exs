@@ -68,7 +68,7 @@ config :phoenix, :json_library, Jason
 
 # Beacon CMS site. Served at "/" (as a catch-all behind the hand-built home page for
 # now) with the admin at "/cms". Backed by MusicStudio.Repo — which in dev points at
-# Neon via DATABASE_URL — so Beacon's content lives in the same database.
+# the hosted DB via DATABASE_URL — so Beacon's content lives in the same database.
 config :beacon,
   music_studio: [
     site: :music_studio,
