@@ -49,4 +49,35 @@ defmodule MusicStudioWeb.InvoicePayLiveTest do
 
     assert has_element?(view, "#pay-success")
   end
+
+  test "with card payments off, shows e-transfer instructions and no pay button", %{conn: conn} do
+    Application.put_env(
+      :music_studio,
+      :payments,
+      Keyword.put(Application.fetch_env!(:music_studio, :payments), :card_payments_enabled, false)
+    )
+
+    on_exit(fn ->
+      Application.put_env(
+        :music_studio,
+        :payments,
+        Keyword.put(
+          Application.fetch_env!(:music_studio, :payments),
+          :card_payments_enabled,
+          true
+        )
+      )
+    end)
+
+    invoice = create_invoice(:open)
+    {:ok, view, _} = live(conn, ~p"/invoices/#{invoice.id}/pay")
+    refute has_element?(view, "#pay-now")
+    assert has_element?(view, "#pay-by-etransfer")
+  end
+
+  test "a draft invoice can't be paid", %{conn: conn} do
+    invoice = create_invoice(:draft)
+    {:ok, view, _} = live(conn, ~p"/invoices/#{invoice.id}/pay")
+    refute has_element?(view, "#pay-now")
+  end
 end

@@ -14,6 +14,8 @@ defmodule MusicStudio.Billing.Stripe do
     * `construct_event/2` — verify a webhook's `Stripe-Signature` and decode its payload.
   """
 
+  @behaviour MusicStudio.Billing.PaymentProvider
+
   alias MusicStudio.Billing.Invoice
 
   @default_base_url "https://api.stripe.com"
@@ -54,6 +56,7 @@ defmodule MusicStudio.Billing.Stripe do
 
   Returns `{:ok, %{id: session_id, url: hosted_url}}` or `{:error, reason}`.
   """
+  @impl true
   @spec create_checkout_session(Invoice.t(), keyword()) ::
           {:ok, %{id: String.t(), url: String.t()}} | {:error, term()}
   def create_checkout_session(%Invoice{} = invoice, opts) do

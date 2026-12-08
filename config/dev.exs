@@ -114,6 +114,14 @@ config :phoenix_live_view,
 # Disable swoosh api client as it is only required for production adapters.
 config :swoosh, :api_client, false
 
+# Stripe is mocked in dev: checkout opens a local fake page that runs the real fulfillment.
+# `fake_payments` is compile_env (compiles the fake modules + route) — dev/test only.
+config :music_studio, fake_payments: true
+
+config :music_studio, :payments,
+  provider: MusicStudio.Billing.FakeProvider,
+  card_payments_enabled: true
+
 # Import development secrets if they exist. See config/dev.secret.example.exs
 # for the expected shape. Copy it to config/dev.secret.exs and fill in values.
 if File.exists?("config/dev.secret.exs") do

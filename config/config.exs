@@ -100,6 +100,12 @@ config :music_studio, :stripe,
   webhook_secret: nil,
   api_base_url: "https://api.stripe.com"
 
+# Card payments: which provider, and whether card payment is offered at all. Prod's
+# runtime.exs turns it on via CARD_PAYMENTS_ENABLED once the Stripe account is activated.
+config :music_studio, :payments,
+  provider: MusicStudio.Billing.Stripe,
+  card_payments_enabled: false
+
 # Background jobs (MusicStudio.Workers.*). One node behind Supavisor: the PG notifier keeps
 # notifications in-node, so nothing depends on database LISTEN/NOTIFY. Queues are small
 # because they share the Repo pool (POOL_SIZE 5) with web requests.

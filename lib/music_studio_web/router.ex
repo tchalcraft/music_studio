@@ -55,6 +55,14 @@ defmodule MusicStudioWeb.Router do
     post "/stripe", StripeWebhookController, :handle
   end
 
+  # Fake Stripe Checkout (dev/test only — never compiled in prod).
+  if Application.compile_env(:music_studio, :fake_payments, false) do
+    scope "/", MusicStudioWeb do
+      pipe_through :browser
+      live "/fake-checkout/:token", FakeCheckoutLive
+    end
+  end
+
   # Enable LiveDashboard and Swoosh mailbox preview in development.
   # Declared before the Beacon site catch-all so they aren't shadowed.
   if Application.compile_env(:music_studio, :dev_routes) do

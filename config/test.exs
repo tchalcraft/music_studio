@@ -41,6 +41,14 @@ config :music_studio, :stripe,
   webhook_secret: "whsec_test_dummy",
   req_plug: {Req.Test, MusicStudio.Billing.Stripe}
 
+# Fake checkout routes/modules are compiled in test (compile_env; never set in prod). The
+# provider stays Stripe so the Req.Test-stubbed tests exercise the real client.
+config :music_studio, fake_payments: true
+
+config :music_studio, :payments,
+  provider: MusicStudio.Billing.Stripe,
+  card_payments_enabled: true
+
 # Disable swoosh api client as it is only required for production adapters
 config :swoosh, :api_client, false
 

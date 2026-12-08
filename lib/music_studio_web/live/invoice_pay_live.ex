@@ -1,8 +1,8 @@
 defmodule MusicStudioWeb.InvoicePayLive do
   @moduledoc """
   Public "pay this invoice" page. Reached at `/invoices/:id/pay` (the id is an unguessable
-  UUIDv7 — there is no auth yet). "Pay now" opens a Stripe Checkout Session (with Stripe
-  Tax) and redirects to Stripe's hosted page; `/success` and `/cancel` are the return URLs.
+  UUIDv7 — there is no auth yet). "Pay now" opens a Checkout Session through the configured
+  `MusicStudio.Billing.Payments.provider/0` and redirects to its hosted page; `/success` and `/cancel` are the return URLs.
 
   Fulfillment happens in the webhook (`MusicStudioWeb.StripeWebhookController`), not here —
   the success page only thanks the payer, since the webhook may still be in flight.
@@ -10,13 +10,17 @@ defmodule MusicStudioWeb.InvoicePayLive do
   use MusicStudioWeb, :live_view
 
   alias MusicStudio.Billing
-  alias MusicStudio.Billing.Stripe
+  alias MusicStudio.Billing.Payments
 
   @impl true
   def mount(%{"id" => id}, _session, socket) do
+    invoice = fetch_invoice(id)
+
     {:ok,
      socket
-     |> assign(:invoice, fetch_invoice(id))
+     |> assign(:invoice, invoice)
+     |> assign(:card_payments, Payments.card_payments_enabled?())
+     |> assign(:payable, payable?(invoice))
      |> assign(:error, nil)
      |> assign(:page_title, "Pay invoice")}
   end
@@ -30,7 +34,7 @@ defmodule MusicStudioWeb.InvoicePayLive do
       cancel_url: url(~p"/invoices/#{invoice.id}/pay/cancel")
     ]
 
-    case Stripe.create_checkout_session(invoice, opts) do
+    case Payments.provider().create_checkout_session(invoice, opts) do
       {:ok, %{url: checkout_url}} ->
         {:noreply, redirect(socket, external: checkout_url)}
 
@@ -39,6 +43,9 @@ defmodule MusicStudioWeb.InvoicePayLive do
          assign(socket, :error, "We couldn't start checkout just now. Please try again.")}
     end
   end
+
+  defp payable?(%{status: status}), do: status in [:open, :overdue]
+  defp payable?(_), do: false
 
   defp fetch_invoice(id) do
     case Ecto.UUID.cast(id) do
@@ -71,8 +78,7 @@ defmodule MusicStudioWeb.InvoicePayLive do
               <div class="ms-card" id="pay-success">
                 <h1 class="ms-card__title">Thank you — payment received</h1>
                 <p class="ms-note">
-                  Your payment is being confirmed and a receipt will follow by email. You can
-                  close this page.
+                  Your payment is being confirmed. You can close this page.
                 </p>
               </div>
             <% @live_action == :cancel -> %>
@@ -107,6 +113,7 @@ defmodule MusicStudioWeb.InvoicePayLive do
                 <% end %>
 
                 <button
+                  :if={@card_payments and @payable}
                   type="button"
                   id="pay-now"
                   phx-click="pay"
@@ -115,6 +122,19 @@ defmodule MusicStudioWeb.InvoicePayLive do
                 >
                   Pay now
                 </button>
+
+                <div
+                  :if={@payable and not @card_payments}
+                  class="ms-card"
+                  id="pay-by-etransfer"
+                  style="margin-top:1.5rem"
+                >
+                  <h2 class="ms-card__title">Pay by Interac e-Transfer</h2>
+                  <p class="ms-note">
+                    Send {money(@invoice.total_cents, @invoice.currency)} to <strong>{MusicStudio.Scheduling.studio_identity().email}</strong>, with this
+                    invoice's reference in the message.
+                  </p>
+                </div>
               </div>
           <% end %>
         </div>
