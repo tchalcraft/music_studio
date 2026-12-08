@@ -26,6 +26,10 @@ defmodule MusicStudioWeb.Router do
     plug Beacon.LiveAdmin.Plug
   end
 
+  pipeline :admin do
+    plug MusicStudioWeb.Plugs.AdminAuth
+  end
+
   # The hand-built marketing page currently owns the exact "/" route. The Beacon
   # site is mounted below as a catch-all, so it serves every other path; when we
   # port the marketing content into Beacon we can drop this and let Beacon own "/".
@@ -63,6 +67,19 @@ defmodule MusicStudioWeb.Router do
 
       live_dashboard "/dashboard", metrics: MusicStudioWeb.Telemetry
       forward "/mailbox", Plug.Swoosh.MailboxPreview
+    end
+  end
+
+  # Studio admin (billing, attendance, payments). Basic auth; LiveView joins re-checked.
+  scope "/admin", MusicStudioWeb.Admin do
+    pipe_through [:browser, :admin]
+
+    live_session :admin,
+      on_mount: [
+        MusicStudioWeb.Plugs.OriginGuard,
+        {MusicStudioWeb.Plugs.AdminAuth, :require_admin}
+      ] do
+      live "/", DashboardLive, :index
     end
   end
 
