@@ -2,12 +2,18 @@
 
 _2026-12-07_
 
-> **Prerequisite (2026-12-07):** the database moves from Neon to **Supabase Free** before
-> Phase 1. The project is in `us-west-2` (Oregon), in the same region as Render, and connects through the Supavisor session pooler
-> on port 5432 (IPv4), and the Supabase Data API is turned off. Neon's metered compute and
-> an always-on Render Starter service would exhaust the free tier around Dec 20. The
-> migration plan is `Tristan/docs/superpowers/plans/2026-12-07-neon-to-supabase.md`. The
-> database-specific parts of this spec below assume that setup.
+> **Database (done 2026-12-08 22:33 UTC):** production moved from Neon to **Supabase Free**:
+> Postgres 17, `us-west-2` (Oregon, next to Render), the Supavisor session pooler on port
+> 5432 (IPv4), and TLS trust from the OS store plus `priv/certs/supabase-prod-ca-2021.crt`.
+> The Data API is off, and `anon`/`authenticated` have no grants on `public`, including
+> default privileges. That means new Oban and billing tables get no API grants either.
+> Neon stays idle as the rollback copy. Migration plan:
+> `Tristan/docs/superpowers/plans/2026-12-07-neon-to-supabase.md`.
+>
+> **Hard gate: backups before billing data.** Supabase Free has **no backups**. The nightly
+> encrypted `pg_dump` to R2 from the migration plan must be running **before any billing
+> data lands in prod**, so before Phase 2 is deployed. It is waiting on an `age` key from
+> the owner. Phase 1 adds only empty tables and can ship first.
 
 ## Context
 
@@ -160,10 +166,11 @@ by its own Fizzy card.
 **Resend:** check that the plan includes inbound, and note its quotas and how long
 received mail is kept.
 
-**Database:** confirm the Supabase migration is complete and the nightly encrypted
-`pg_dump` to R2 is running (both come from the migration plan).
+**Database:** the Supabase migration is complete. Confirm the nightly encrypted `pg_dump`
+to R2 is running and that a restore from it works. This gates Phase 2 (see the note at
+the top).
 
-**Render:** confirm the Starter plan. `render.yaml` still says `plan: free`; fix it.
+**Render:** on Starter (confirmed; `render.yaml` was updated in PR #53).
 
 ### 1. Foundations
 
@@ -181,15 +188,18 @@ received mail is kept.
   connects through Supavisor's session mode (5432) or transaction mode (6543). Oban's
   polling is free on Supabase, which has no compute meter, and it counts as the database
   activity that stops a Free project from pausing.
-- Queues `default: 3` and `mailers: 2`.
+- Queues `default: 2` and `mailers: 1`. Oban's queues take connections from the Repo
+  pool, and the pool stays at `POOL_SIZE` 5 (the app already holds about 10 Supabase
+  connections with that setting). Size the queues so web requests still get connections.
 - Pruner keeps 30 days. Lifeline is on. `shutdown_grace_period` is 20 s.
 - `testing: :manual` in test.
-- Cron is off in dev by default (dev moves to a local Postgres 17), so a dev server never
-  sends real invoices or reminders.
+- Cron is off in dev by default, so a dev server never sends real invoices or reminders.
+  Dev still uses the Neon dev branch for now. CI and prod run Postgres 17.
 
 **Supervision:** start Oban after `RateLimit` and before Beacon and Endpoint
-(`application.ex`). Raise `POOL_SIZE` to 10, unless that exceeds Supavisor's
-session-mode connection cap for two instances during an overlapping Render deploy.
+(`application.ex`). Keep `POOL_SIZE` at 5. Raise it only after confirming that
+Supavisor's session-mode connection cap fits two instances during an overlapping Render
+deploy.
 
 **Webhooks:** `Webhooks.ingest/4` inserts the event and enqueues `ProcessWorker` in a
 single `Ecto.Multi`.
