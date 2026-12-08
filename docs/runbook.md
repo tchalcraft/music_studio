@@ -363,8 +363,8 @@ config :music_studio, :stripe, req_plug: {Req.Test, MusicStudio.Billing.Stripe}
 ```
 
 **Prod**:
-- Live keys set in Render secrets.
-- Webhook URL registered at Stripe: `https://tristanchalcraftmusic.com/webhooks/stripe`.
+- At go-live: live keys set in Render secrets.
+- At go-live: webhook URL registered at Stripe: `https://tristanchalcraftmusic.com/webhooks/stripe`.
 - Webhook endpoint re-signs with `STRIPE_WEBHOOK_SECRET`; store that secret in Render after Stripe generates it.
 
 **Webhook signature verification**:
@@ -393,7 +393,7 @@ config :music_studio, :stripe, req_plug: {Req.Test, MusicStudio.Billing.Stripe}
 **What it is**: Postgres-backed job queue (Basic engine). No jobs are scheduled yet; later billing phases add cron entries, in America/Vancouver time.
 
 - **Queues**: `default` (2 workers) and `mailers` (1 worker).
-- **Notifier**: the PG notifier (`Oban.Notifiers.PG`), not Postgres LISTEN/NOTIFY. Prod goes through the Supavisor pooler, which doesn't support LISTEN/NOTIFY reliably.
+- **Notifier**: the PG notifier (`Oban.Notifiers.PG`), not Postgres LISTEN/NOTIFY. It keeps notifications in-node, so Oban doesn't depend on database LISTEN/NOTIFY at all and keeps working if the app moves to Supavisor's transaction mode (port 6543), which breaks LISTEN/NOTIFY.
 - **Pool**: jobs share the `MusicStudio.Repo` pool (`POOL_SIZE` 5), so keep queue concurrency low.
 - **Dev**: cron is off unless `OBAN_DEV_CRON=1`.
 - **Test**: `testing: :manual`, so jobs only run when a test drains the queue.

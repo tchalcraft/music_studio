@@ -14,7 +14,7 @@ issues are `#N`, PRs are `PR #N`, and Fizzy cards are `Fizzy #N`.
 
 ### Changed
 - Card checkout is mocked in dev; in production the pay page shows e-transfer instructions until
-  Stripe is activated (`CARD_PAYMENTS_ENABLED=true`).
+  card payments are switched on (`CARD_PAYMENTS_ENABLED=true`, after Stripe is activated).
 - The production database moves from Neon to **Supabase Free** (Postgres 17, us-west-2, through the
   Supavisor session pooler). Render Starter is always on, which pinned Neon awake at about 6 CU-h/day
   against its 100/month cap. Supabase has no compute meter. The DB connection trusts Supabase's root CA
