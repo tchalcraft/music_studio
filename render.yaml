@@ -1,13 +1,15 @@
 # Render Blueprint for the music_studio Phoenix/Beacon app.
 # https://render.com/docs/blueprint-spec
 #
-# Free-tier deployment (the constraint): a single Docker web service on `plan: free`,
-# backed by the external Neon Postgres (free) via DATABASE_URL — we do NOT use Render's
-# own Postgres. Free web services SLEEP after ~15 min idle (slow first request); accepted
-# for now. Migrations run on container boot (see Dockerfile CMD), so no pre-deploy hook.
+# A single Docker web service on Render Starter ($7/mo, always on — chosen 2026-12-07 to
+# end ~80 s free-tier cold starts), backed by external Supabase Postgres (Free) via
+# DATABASE_URL — we do NOT use Render's own Postgres. Supabase Free has no compute meter,
+# so an always-on app is fine (Neon's CU-hour cap was not). Migrations run on container
+# boot (see Dockerfile CMD), so no pre-deploy hook.
 #
 # Secrets (sync: false) are NOT stored here — set them in the Render dashboard/API:
-#   DATABASE_URL      Neon pooled connection string (postgresql://…-pooler…neon.tech/…) — prod branch
+#   DATABASE_URL      Supabase Supavisor SESSION pooler (postgresql://postgres.<ref>:…@aws-0-us-west-2.pooler.supabase.com:5432/postgres)
+#                     — IPv4 (direct db.<ref>.supabase.co is IPv6-only). TLS trusts priv/certs/.
 #   SECRET_KEY_BASE   `mix phx.gen.secret`
 #   PHX_HOST          the onrender.com hostname at first; swap to tristanchalcraftmusic.com when live
 #   INQUIRY_TO_EMAIL / INQUIRY_FROM_EMAIL   where new-inquiry notifications go (From must be Resend-verified)
@@ -18,7 +20,7 @@ services:
   - type: web
     name: music-studio
     runtime: docker
-    plan: free                 # hard free-tier guardrail
+    plan: starter              # $7/mo, always on (was free until 2026-12-07)
     region: oregon
     dockerfilePath: ./Dockerfile
     healthCheckPath: /up         # DB-free probe (MusicStudioWeb.Plugs.Health)
@@ -26,7 +28,7 @@ services:
       - key: PHX_SERVER
         value: "true"
       - key: POOL_SIZE
-        value: "5"             # small: Neon free connection limits + 512 MB RAM
+        value: "5"             # small: Supavisor session-mode cap (x2 during deploy overlap) + 512 MB RAM
       - key: DATABASE_URL
         sync: false
       - key: SECRET_KEY_BASE

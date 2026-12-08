@@ -25,8 +25,9 @@ holds only what is always true.
   `/cms`; `beacon_site "/"` is a catch-all mounted **after** `HomeLive`. Runtime CSS uses
   a custom `MusicStudioWeb.BeaconRuntimeCSS` (Beacon's Tailwind-v3 compiler is bypassed;
   the app is on Tailwind v4). Beacon runs `mode: :testing` under test env.
-- **Database:** PostgreSQL via Ecto (`ecto_sql`, `postgrex`). Dev uses **Neon** from
-  `DATABASE_URL` (`.envrc`); falls back to local Postgres. Beacon shares `MusicStudio.Repo`.
+- **Database:** PostgreSQL via Ecto (`ecto_sql`, `postgrex`). Prod is **Supabase Free** (PG 17,
+  Supavisor session pooler, TLS trusts `priv/certs/`). Dev uses `DATABASE_URL` from `.envrc`
+  (still the Neon dev branch), else local Postgres. Beacon shares `MusicStudio.Repo`.
 - **CSS:** Tailwind CSS v4 (no `tailwind.config.js`) + daisyUI; a Radix "Modern Minimal"
   token layer + `ms-` classes lives in `assets/css/app.css`. Assets bundled by esbuild + `tailwind`.
 - **HTTP client:** `Req` — **avoid** `:httpoison`, `:tesla`, and `:httpc`.

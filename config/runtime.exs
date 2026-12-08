@@ -50,6 +50,14 @@ if config_env() == :prod do
 
   maybe_ipv6 = if System.get_env("ECTO_IPV6") in ~w(true 1), do: [:inet6], else: []
 
+  # Supabase's root CA (public cert, priv/certs/README.md). Added to the DB trust store below.
+  supabase_ca =
+    :music_studio
+    |> Application.app_dir("priv/certs/supabase-prod-ca-2021.crt")
+    |> File.read!()
+    |> :public_key.pem_decode()
+    |> Enum.map(fn {:Certificate, der, _} -> der end)
+
   # /cms basic auth. If either is unset the gate fails closed (nobody gets in) rather
   # than crashing boot — see MusicStudioWeb.Plugs.AdminAuth.
   config :music_studio, :admin_auth,
@@ -118,19 +126,23 @@ if config_env() == :prod do
     # Drop any libpq query params (e.g. ?sslmode=require&channel_binding=require) that
     # Postgrex doesn't accept; SSL is configured explicitly below. Mirrors config/dev.exs.
     url: database_url |> String.split("?") |> hd(),
-    # Verify Neon's certificate (publicly trusted, wildcard) against the OS trust store
-    # instead of accepting any cert — closes the MITM gap on the DB connection.
+    # Verify the DB server's certificate instead of accepting any (closes the MITM gap).
+    # Trust = the OS store + Supabase's own root CA. Supabase's Supavisor pooler presents
+    # *.pooler.supabase.com signed by "Supabase Root 2021 CA", which no OS trusts. Keeping
+    # the OS store means a publicly-trusted host (e.g. Neon, for rollback) still verifies.
     ssl: [
       verify: :verify_peer,
-      cacerts: :public_key.cacerts_get(),
+      cacerts: :public_key.cacerts_get() ++ supabase_ca,
       server_name_indication:
         database_url |> URI.parse() |> Map.fetch!(:host) |> String.to_charlist(),
       customize_hostname_check: [match_fun: :public_key.pkix_verify_hostname_match_fun(:https)]
     ],
-    # Neon's pooled endpoint runs PgBouncer in transaction mode, which is incompatible
-    # with named prepared statements — use unnamed ones to avoid "prepared statement
-    # already exists" errors.
+    # Supavisor session mode (5432) supports named prepared statements, but unnamed ones
+    # keep the app working unchanged on a transaction-mode pooler (6543, or Neon's
+    # PgBouncer) — no "prepared statement already exists" errors either way.
     prepare: :unnamed,
+    # Session mode holds one server connection per pooled client, and a Render deploy
+    # briefly runs two instances — keep POOL_SIZE small (render.yaml sets 5).
     pool_size: String.to_integer(System.get_env("POOL_SIZE") || "10"),
     # For machines with several cores, consider starting multiple pools of `pool_size`
     # pool_count: 4,

@@ -2,7 +2,7 @@ import Config
 
 # Configure your database.
 #
-# In development the database comes from `DATABASE_URL` when it's set — a Neon
+# In development the database comes from `DATABASE_URL` when it's set — a hosted
 # Postgres URL exported from `.envrc` (direnv), so the password never lives in the
 # repo. Without it, fall back to a local Postgres. Tests always use the local DB
 # configured in `config/test.exs` (they never read `DATABASE_URL`).
@@ -11,18 +11,20 @@ if database_url = System.get_env("DATABASE_URL") do
     # Drop any libpq query params (e.g. ?sslmode=require&channel_binding=require);
     # SSL is configured explicitly below and channel binding is negotiated by Postgrex.
     url: database_url |> String.split("?") |> hd(),
-    # Verify Neon's certificate (publicly trusted, wildcard) against the OS trust store
-    # instead of accepting any cert — closes the MITM gap on the DB connection.
+    # Verify the server certificate: OS store + Supabase's root CA (see config/runtime.exs).
     ssl: [
       verify: :verify_peer,
-      cacerts: :public_key.cacerts_get(),
+      cacerts:
+        :public_key.cacerts_get() ++
+          (Path.expand("../priv/certs/supabase-prod-ca-2021.crt", __DIR__)
+           |> File.read!()
+           |> :public_key.pem_decode()
+           |> Enum.map(fn {:Certificate, der, _} -> der end)),
       server_name_indication:
         database_url |> URI.parse() |> Map.fetch!(:host) |> String.to_charlist(),
       customize_hostname_check: [match_fun: :public_key.pkix_verify_hostname_match_fun(:https)]
     ],
-    # Neon's pooled endpoint runs PgBouncer in transaction mode, which is incompatible
-    # with named prepared statements — use unnamed ones to avoid "prepared statement
-    # already exists" errors.
+    # Unnamed prepared statements work on any pooler mode (see config/runtime.exs).
     prepare: :unnamed,
     stacktrace: true,
     show_sensitive_data_on_connection_error: true,
