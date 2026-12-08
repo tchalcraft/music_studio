@@ -12,10 +12,13 @@ issues are `#N`, PRs are `PR #N`, and Fizzy cards are `Fizzy #N`.
 
 ## Unreleased
 
+## 2026-12-08 — `028a590` (PR #53, PR #52, PR #25)
+
 ### Changed
-- The production database moves from Neon to **Supabase Free** (Postgres 17, us-west-2, through the
+- The production database moved from Neon to **Supabase Free** (Postgres 17, us-west-2, through the
   Supavisor session pooler). Render Starter is always on, which pinned Neon awake at about 6 CU-h/day
-  against its 100/month cap. Supabase has no compute meter. The DB connection trusts Supabase's root CA
+  against its 100/month cap. Supabase has no compute meter. The cutover was at 22:33 UTC, with about 75 min
+  of planned downtime; Neon is kept untouched as the rollback copy. The DB connection trusts Supabase's root CA
   (`priv/certs/`) as well as the OS store, so it still verifies the server and works on either host.
   `render.yaml` now says `plan: starter`, and CI tests on Postgres 17.
 
@@ -24,7 +27,7 @@ issues are `#N`, PRs are `PR #N`, and Fizzy cards are `Fizzy #N`.
 - Daily Neon CU-hour monitor (`ops/neon_usage.py`, `.github/workflows/neon-usage.yml`). It logs
   usage to #51 and fails, which emails the owner, when the burn is above 3.2 CU-h/day, the
   month-end projection is above the 100 CU-h free cap, or usage reaches 80. Render Starter no
-  longer sleeps, so Neon may stay awake. CI only; nothing deploys.
+  longer sleeps, so Neon may stay awake. CI only; nothing deploys. Disabled after the Supabase cutover.
 
 ## 2026-10-26 — `3702708` (PR #24)
 
