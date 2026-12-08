@@ -14,6 +14,18 @@ _2026-12-07_
 > encrypted `pg_dump` to R2 from the migration plan must be running **before any billing
 > data lands in prod**, so before Phase 2 is deployed. It is waiting on an `age` key from
 > the owner. Phase 1 adds only empty tables and can ship first.
+>
+> **Amendments (2026-12-08, owner review):**
+> 1. **Stripe is mocked.** The account isn't activated, and prod runs test keys with no
+>    webhook secret. A `PaymentProvider` seam has a Fake provider (dev/test only) that runs
+>    the real `Checkout.fulfill_session/1`. Prod hides card payment until
+>    `CARD_PAYMENTS_ENABLED=true`. Stripe go-live (Phase 7) waits for the owner to activate
+>    the account.
+> 2. **Receipts are not emailed by default.** Each account has a `statement_delivery`
+>    preference: `on_request` (default), `per_lesson`, `monthly` or `yearly`. The teacher can
+>    also send a statement ad hoc for any date window. Invoices are still emailed when
+>    issued.
+> 3. **The webhook inbox moves from Phase 1 to Phase 7,** where it is first used.
 
 ## Context
 
@@ -38,7 +50,8 @@ The Stripe path (`invoice_pay_live.ex`, `checkout.ex`) has these gaps:
 - At month end, count the lessons actually given and draft one invoice per payer.
 - The teacher reviews and issues the drafts.
 - Track every payment whatever its method, and match e-transfers from Interac emails.
-- Send customers receipts and year-end statements.
+- Give customers receipts and statements on request, or on a delivery schedule they
+  choose (after each lesson, monthly or yearly).
 - Keep an immutable, exportable record for audits and the CRA.
 
 ## Decisions
@@ -54,6 +67,8 @@ The Stripe path (`invoice_pay_live.ex`, `checkout.ex`) has these gaps:
 | Orchestrator | **Oban (OSS)** inside the app. |
 | Customer documents | HTML email plus a tokenized printable page, which the customer can print or save as PDF. No server-side PDF. |
 | Payment terms | Net 14 days (a setting). |
+| Receipts and statements | Not emailed by default. A per-account `statement_delivery` preference sends them `per_lesson`, `monthly` or `yearly`, and the teacher can send any date window ad hoc. Invoices are emailed when issued. |
+| Card payments | Mocked behind a provider seam until the Stripe account is activated. Prod shows e-transfer instructions instead. |
 | Issuing | Manual. Drafts are generated automatically; the teacher reviews and issues them. |
 
 ### Why Resend Inbound rather than the Gmail API
@@ -156,7 +171,10 @@ by its own Fizzy card.
 
 ### 0. Read-only verification (no code)
 
-**Stripe:**
+**Stripe (checked 2026-12-08):** the account isn't activated (`charges_enabled`,
+`payouts_enabled` and `details_submitted` are false). Prod runs `sk_test`/`pk_test`,
+`STRIPE_WEBHOOK_SECRET` isn't set on Render, and no webhook endpoints exist. Repeat these
+checks at go-live (Phase 7):
 - Run `Stripe.health_check/0` in prod.
 - Confirm `GET /v1/account` reports live mode, `charges_enabled` and `payouts_enabled`.
 - Confirm `GET /v1/webhook_endpoints` lists our URL and events.
@@ -174,13 +192,11 @@ the top).
 
 ### 1. Foundations
 
-**Dependencies:** `oban` and `nimble_csv`.
+**Dependencies:** `oban`. `nimble_csv` arrives with Phase 9.
 
 **Migrations:**
 - Oban's own migration, with the version pinned.
 - `audit_events`.
-- `webhook_events` (`provider`, `external_id`, `type`, `payload`, `received_at`,
-  `processed_at`, `attempts`, `last_error`), unique on `(provider, external_id)`.
 
 **Oban config:**
 - `notifier: Oban.Notifiers.PG` and `insert_trigger: false`. The PG notifier works inside
@@ -201,19 +217,28 @@ the top).
 Supavisor's session-mode connection cap fits two instances during an overlapping Render
 deploy.
 
-**Webhooks:** `Webhooks.ingest/4` inserts the event and enqueues `ProcessWorker` in a
-single `Ecto.Multi`.
+**Admin:** add the `/admin` shell. `AdminAuth` stores the username, and LiveViews get
+`current_actor` set to `"admin:<user>"`.
 
-**Admin:** add the `/admin` shell.
+**Payment-provider seam (Stripe mocked):**
+- `Billing.PaymentProvider` behaviour, implemented by `Billing.Stripe` and
+  `Billing.FakeProvider`. The Fake provider is compiled only when `:fake_payments` is set,
+  which is dev and test only.
+- The Fake checkout page `/fake-checkout/:token` uses a signed `Phoenix.Token`. "Simulate
+  success" sends a Stripe-shaped session to `Checkout.fulfill_session/1`.
+- `Billing.Payments.card_payments_enabled?/0` reads `CARD_PAYMENTS_ENABLED` in prod. When
+  it's off, the pay page shows Interac e-Transfer instructions.
 
-### 1b. Stripe hardening (parallel, small)
+### 1b. Fulfillment guards (part of Phase 1)
 
-- Only `open` and `overdue` invoices can be paid. The charge is the **amount due**.
-- Send an `Idempotency-Key`.
+- Only `open` and `overdue` invoices can be paid. Checkout charges `total_cents`. The
+  **amount due** replaces it once the Phase 6 ledger exists.
 - Require `payment_status == "paid"`, plus a `livemode` and currency that match.
-- If the invoice is void or already paid, record the payment as unallocated credit and
-  alert the owner.
-- Move the analytics insert out of the payment transaction.
+- Deferred to Phase 7, which has the ledger and live Stripe:
+  - an `Idempotency-Key`;
+  - recording a payment against a void or paid invoice as unallocated credit, with an
+    owner alert;
+  - moving the analytics insert out of the payment transaction.
 
 ### 2. Payer identity
 
@@ -224,7 +249,10 @@ Two problems today:
 
 **Schema:**
 - `billing_accounts` (`display_name`, `email`, `phone`, `guardian_id`, `notes`,
-  `deleted_at`), with a unique index on `lower(email)` among rows that aren't deleted.
+  `deleted_at`, `statement_delivery`), with a unique index on `lower(email)` among rows
+  that aren't deleted. `statement_delivery` is an `Ecto.Enum` with values `on_request`
+  (default), `per_lesson`, `monthly` and `yearly`. The teacher sets it on the account page
+  when a client asks.
 - `students.billing_account_id`.
 - `billing_account_aliases` (`kind`, `value_normalized`), unique on both columns. These
   are learned from confirmed e-transfers.
@@ -317,8 +345,28 @@ issue, void, reissue, resend).
   invoice number in the memo.
 - Reply-To is the organizer.
 
-**Workers:** `SendInvoiceEmail` and `SendReceiptEmail`, on the `mailers` queue, unique per
-subject.
+**Statements.** One document, `statement(account, from, to)`, covers every cadence. It
+lists the lessons given in the window, the invoices issued, the payments with their
+receipt numbers, and the opening and closing balance.
+
+**Delivery:**
+- Invoices are emailed when issued (`SendInvoiceEmail`).
+- Receipts and statements are emailed only:
+  - by the account's `statement_delivery` preference;
+  - by an ad hoc admin action, "Email statement…", with a `from`/`to` window and an
+    optional recipient override;
+  - by the per-payment "Email receipt" button.
+- `StatementDelivery` (daily 08:00, catch-up) handles the preference:
+  - `per_lesson`: one email covering lessons completed since the last send.
+  - `monthly`: on or after the 1st, for the previous month.
+  - `yearly`: on or after Jan 15, for the previous year.
+- Sends are logged in `statement_deliveries` (`billing_account_id`, `cadence`,
+  `period_start`, `period_end`, `sent_at`, `requested_by`), unique on
+  `(billing_account_id, cadence, period_start)` for automatic cadences, so re-runs never
+  double-send.
+
+**Workers:** `SendInvoiceEmail` and `SendStatementEmail` (which also sends single
+receipts), on the `mailers` queue, unique per subject and window.
 
 ### 6. Payments ledger
 
@@ -346,14 +394,28 @@ subject.
 
 **Functions:**
 - `record_payment/2` allocates to the oldest due invoice first, puts the remainder into
-  credit, numbers the receipt and enqueues the receipt email.
+  credit and numbers the receipt. It does **not** email anything. The receipt is
+  viewable, appears on statements, and is emailed only by preference or on request
+  (Phase 5).
 - `void_payment/3` refuses Stripe payments; those must be refunded instead.
 - `refund/4` locks the payment row and caps the refund at what is still refundable.
 
 **Admin:** `/admin/payments` and `/admin/payments/new` (cash or e-transfer, prefilled
 from an invoice), plus a ledger on the account page.
 
-### 7. Full Stripe
+### 7. Stripe go-live (deferred until the owner activates Stripe)
+
+**Gate:**
+- The owner completes Stripe onboarding so `charges_enabled` is true.
+- Live keys go on Render.
+- The webhook endpoint is registered.
+- `STRIPE_WEBHOOK_SECRET` is set.
+- Then flip `CARD_PAYMENTS_ENABLED=true`.
+
+**Webhook inbox (moved here from Phase 1):** `webhook_events` (`provider`, `external_id`,
+`type`, `payload`, `received_at`, `processed_at`, `attempts`, `last_error`), unique on
+`(provider, external_id)`. `Webhooks.ingest/4` inserts the event and enqueues
+`ProcessWorker` in a single `Ecto.Multi`. Phase 8 (Resend) reuses it.
 
 **Webhook flow.** The webhook verifies the request, calls `Webhooks.ingest("stripe", evt_id, …)`
 and returns 200. `ProcessWorker` then dispatches on the event type:
@@ -442,8 +504,9 @@ immutable; regenerating creates a new version.
 - `MonthlyExport` (09:00, catches up from the 5th) emails the CSVs to the owner, which
   gives a readable copy outside the database. The migration plan's nightly encrypted
   `pg_dump` to R2 is the full backup, because Supabase Free has none.
-- `AnnualExport` (Jan 15) exports the prior year and emails each account a year-end
-  statement link.
+- `AnnualExport` (Jan 15) exports the prior year for the books. Year-end statements go
+  only to accounts set to `yearly`, through `StatementDelivery`; anyone else can be sent
+  one ad hoc.
 
 **Admin:** `/admin/exports`, plus a month dashboard showing lessons given, invoiced,
 collected and outstanding.
@@ -456,6 +519,7 @@ collected and outstanding.
 | `30 2 * * *` | MarkOverdue |
 | `45 2 * * *` | RescoreNotices |
 | `0 7 * * *` | MonthEndDrafts |
+| `0 8 * * *` | StatementDelivery |
 | `0 9 * * *` | IssueReminder, MonthlyExport |
 | `0 9 15 1 *` | AnnualExport |
 
