@@ -112,6 +112,9 @@ defmodule MusicStudio.Billing.Stripe do
 
     [
       {"mode", "payment"},
+      # Card only until billing Phase 7: async methods complete as payment_status "unpaid",
+      # which fulfillment would permanently refuse.
+      {"payment_method_types[0]", "card"},
       {"success_url", success_url},
       {"cancel_url", cancel_url},
       {"client_reference_id", invoice.id},

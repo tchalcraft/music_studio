@@ -41,6 +41,8 @@ defmodule MusicStudio.Billing.StripeTest do
         assert conn.method == "POST"
         assert conn.request_path == "/v1/checkout/sessions"
         assert decoded =~ "mode=payment"
+        # Card only until billing Phase 7 can handle async (unpaid-at-completion) methods.
+        assert decoded =~ "payment_method_types[0]=card"
         assert decoded =~ "line_items[0][price_data][unit_amount]=6000"
         assert decoded =~ "client_reference_id=#{invoice.id}"
         # Stripe Tax is intentionally not enabled.

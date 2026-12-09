@@ -87,7 +87,7 @@ defmodule MusicStudio.Billing.Checkout do
 
   defp live_key? do
     key = Application.get_env(:music_studio, :stripe, [])[:secret_key] || ""
-    String.starts_with?(key, "sk_live_")
+    String.starts_with?(key, ["sk_live_", "rk_live_"])
   end
 
   defp check_payable(%Invoice{} = invoice, session) do
