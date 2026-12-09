@@ -375,7 +375,7 @@ config :music_studio, :stripe, req_plug: {Req.Test, MusicStudio.Billing.Stripe}
 - Prod runs **test** keys. `STRIPE_WEBHOOK_SECRET` is not set on Render and no webhook endpoint is registered.
 - The Stripe account is not activated (`charges_enabled`, `payouts_enabled` and `details_submitted` are all false).
 - Card payment is hidden unless `CARD_PAYMENTS_ENABLED=true`. Until then the pay page shows Interac e-Transfer instructions with `Reference: <last 8 of invoice id>`.
-- **Go-live checklist**: finish Stripe onboarding, set live keys on Render, register the webhook endpoint `https://<domain>/webhooks/stripe`, set `STRIPE_WEBHOOK_SECRET`, set `CARD_PAYMENTS_ENABLED=true`, deploy.
+- **Go-live checklist**: **Only after billing Phase 7 has shipped** (unallocated credit + owner alert for refused payments, webhook inbox): finish Stripe onboarding, set live keys on Render, register the webhook endpoint `https://<domain>/webhooks/stripe`, set `STRIPE_WEBHOOK_SECRET`, set `CARD_PAYMENTS_ENABLED=true`, deploy.
 - **Fulfillment checks**: `Checkout.fulfill_session/1` refuses unpaid sessions, currency or livemode mismatches, and invoices that aren't open or overdue. The webhook still acks 200. Checkout charges the invoice `total_cents`.
 
 **Dev (fake checkout)**: dev and test use `Billing.FakeProvider` instead of Stripe (compiled only when `:fake_payments` is set). Open an invoice's pay page, click Pay, then click "Simulate success" on `/fake-checkout/<token>`.

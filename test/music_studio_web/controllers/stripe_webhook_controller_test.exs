@@ -1,7 +1,11 @@
 defmodule MusicStudioWeb.StripeWebhookControllerTest do
   use MusicStudioWeb.ConnCase
 
+  import Ecto.Query
+
+  alias MusicStudio.Audit.Event
   alias MusicStudio.Billing
+  alias MusicStudio.Repo
 
   @webhook_secret "whsec_test_dummy"
 
@@ -77,6 +81,17 @@ defmodule MusicStudioWeb.StripeWebhookControllerTest do
     assert response(conn, 200)
     assert Billing.list_payments() == []
     assert Billing.get_invoice!(invoice.id).status == :draft
+
+    assert [event] = Repo.all(from e in Event, where: e.action == "payment.refused")
+    assert event.actor == "stripe"
+    assert event.subject_type == "invoice"
+    assert event.subject_id == invoice.id
+    assert event.reason == "invoice_not_payable"
+    assert event.changes["amount_total"] == 6000
+    assert event.changes["currency"] == "cad"
+    assert event.changes["payment_intent"] == "pi_webhook_1"
+    assert event.changes["livemode"] == false
+    assert event.changes["session_id"] =~ "cs_test_webhook_"
   end
 
   test "a bad signature returns 400 and does not fulfill", %{conn: conn} do

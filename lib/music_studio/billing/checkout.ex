@@ -9,8 +9,11 @@ defmodule MusicStudio.Billing.Checkout do
   """
   import Ecto.Query, warn: false
 
+  require Logger
+
   alias Ecto.Multi
   alias MusicStudio.Analytics
+  alias MusicStudio.Audit
   alias MusicStudio.Billing.Invoice
   alias MusicStudio.Billing.Payment
   alias MusicStudio.Repo
@@ -20,7 +23,8 @@ defmodule MusicStudio.Billing.Checkout do
 
   Expects the Stripe session object (the `data.object` of a `checkout.session.completed`
   event). In one transaction: inserts a `:stripe` `Payment`, sets the invoice's
-  `tax_cents`/`total_cents` and marks it `:paid`, and records an analytics event.
+  `tax_cents`/`total_cents` and marks it `:paid`, writes an `invoice.paid` audit row, and
+  records an analytics event.
 
   Returns `{:ok, payment}`, `{:ok, :already_fulfilled}` if this session was already
   processed, or `{:error, reason}` (`:invoice_not_found`, `:missing_invoice_reference`,
@@ -52,6 +56,19 @@ defmodule MusicStudio.Billing.Checkout do
       |> Multi.run(:event, fn _repo, %{invoice: invoice, payment: payment} ->
         record_event(invoice, payment, session_id, session)
       end)
+      |> Audit.record(:audit, fn %{invoice: invoice, payment: payment} ->
+        %{
+          actor: "stripe",
+          action: "invoice.paid",
+          subject_type: "invoice",
+          subject_id: invoice.id,
+          changes: %{
+            "status" => [to_string(invoice.status), "paid"],
+            "payment_id" => payment.id,
+            "amount_cents" => payment.amount_cents
+          }
+        }
+      end)
       |> Repo.transaction()
       |> handle_result(session_id)
     else
@@ -82,7 +99,19 @@ defmodule MusicStudio.Billing.Checkout do
         {:error, :currency_mismatch}
 
       true ->
+        warn_on_amount_mismatch(invoice, session)
         {:ok, :payable}
+    end
+  end
+
+  # The session was paid in full by Stripe's measure, so we still fulfill; the amount
+  # difference is surfaced here until the ledger (billing Phases 4/6) reconciles it.
+  defp warn_on_amount_mismatch(%Invoice{} = invoice, session) do
+    if session["amount_total"] != invoice.total_cents do
+      Logger.warning(
+        "Stripe amount mismatch on invoice #{invoice.id}: " <>
+          "invoice total #{invoice.total_cents}, session amount_total #{inspect(session["amount_total"])}"
+      )
     end
   end
 

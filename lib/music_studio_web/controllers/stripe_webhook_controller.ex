@@ -11,6 +11,7 @@ defmodule MusicStudioWeb.StripeWebhookController do
 
   require Logger
 
+  alias MusicStudio.Audit
   alias MusicStudio.Billing.Checkout
   alias MusicStudio.Billing.Stripe
 
@@ -49,7 +50,8 @@ defmodule MusicStudioWeb.StripeWebhookController do
         send_resp(conn, 200, "ok")
 
       {:error, reason} when reason in @permanent_errors ->
-        Logger.error("Stripe fulfillment skipped (#{inspect(reason)}): session #{session["id"]}")
+        log_refused(reason, session)
+        record_refusal(reason, session)
         send_resp(conn, 200, "ok")
 
       {:error, reason} ->
@@ -57,6 +59,48 @@ defmodule MusicStudioWeb.StripeWebhookController do
         send_resp(conn, 500, "error")
     end
   end
+
+  # Money may have moved even though we refuse to fulfill, so log the identifiers an owner
+  # needs to refund or reconcile by hand. No customer email or other personal data.
+  defp log_refused(reason, session) do
+    Logger.error(
+      "Stripe payment REFUSED (#{inspect(reason)}): session #{session["id"]} " <>
+        "invoice_id=#{inspect(session["client_reference_id"])} " <>
+        "amount_total=#{inspect(session["amount_total"])} currency=#{inspect(session["currency"])} " <>
+        "payment_intent=#{inspect(session["payment_intent"])} livemode=#{inspect(session["livemode"])}"
+    )
+  end
+
+  # Durable record of the refusal. A failure to write it must never turn the 200 into a
+  # crash (Stripe would retry forever), so it is logged and swallowed.
+  defp record_refusal(reason, session) do
+    Audit.record!(%{
+      actor: "stripe",
+      action: "payment.refused",
+      subject_type: "invoice",
+      subject_id: uuid_or_nil(session["client_reference_id"]),
+      reason: to_string(reason),
+      changes: %{
+        "amount_total" => session["amount_total"],
+        "currency" => session["currency"],
+        "payment_intent" => session["payment_intent"],
+        "livemode" => session["livemode"],
+        "session_id" => session["id"]
+      }
+    })
+  rescue
+    error ->
+      Logger.error("Stripe refusal audit write failed: #{Exception.message(error)}")
+  end
+
+  defp uuid_or_nil(value) when is_binary(value) do
+    case Ecto.UUID.cast(value) do
+      {:ok, uuid} -> uuid
+      :error -> nil
+    end
+  end
+
+  defp uuid_or_nil(_), do: nil
 
   # The raw body is cached as an iodata list (see CacheBodyReader) so signature
   # verification sees the exact bytes Stripe signed.

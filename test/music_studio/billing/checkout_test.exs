@@ -1,7 +1,10 @@
 defmodule MusicStudio.Billing.CheckoutTest do
   use MusicStudio.DataCase, async: true
 
+  import ExUnit.CaptureLog
+
   alias MusicStudio.Analytics
+  alias MusicStudio.Audit.Event
   alias MusicStudio.Billing
   alias MusicStudio.Billing.Checkout
   alias MusicStudio.Billing.Payment
@@ -66,6 +69,32 @@ defmodule MusicStudio.Billing.CheckoutTest do
       paid_event = Enum.find(events, fn e -> e.verb == "invoice_paid" end)
       assert paid_event != nil
       assert paid_event.metadata["method"] == "stripe"
+    end
+
+    test "writes exactly one invoice.paid audit row", %{invoice: invoice} do
+      assert {:ok, payment} = Checkout.fulfill_session(session_for(invoice))
+
+      assert [event] = Repo.all(from e in Event, where: e.action == "invoice.paid")
+      assert event.actor == "stripe"
+      assert event.subject_type == "invoice"
+      assert event.subject_id == invoice.id
+      assert event.changes["status"] == ["open", "paid"]
+      assert event.changes["payment_id"] == payment.id
+      assert event.changes["amount_cents"] == 6000
+    end
+
+    test "logs a warning when the paid amount differs from the invoice total", %{
+      invoice: invoice
+    } do
+      log =
+        capture_log([level: :warning], fn ->
+          assert {:ok, %Payment{}} =
+                   Checkout.fulfill_session(session_for(invoice, %{"amount_total" => 5500}))
+        end)
+
+      assert log =~ invoice.id
+      assert log =~ "6000"
+      assert log =~ "5500"
     end
 
     test "is idempotent on the checkout session id", %{invoice: invoice} do
