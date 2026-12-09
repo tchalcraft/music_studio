@@ -26,6 +26,10 @@ defmodule MusicStudioWeb.Router do
     plug Beacon.LiveAdmin.Plug
   end
 
+  pipeline :admin do
+    plug MusicStudioWeb.Plugs.AdminAuth
+  end
+
   # The hand-built marketing page currently owns the exact "/" route. The Beacon
   # site is mounted below as a catch-all, so it serves every other path; when we
   # port the marketing content into Beacon we can drop this and let Beacon own "/".
@@ -51,6 +55,14 @@ defmodule MusicStudioWeb.Router do
     post "/stripe", StripeWebhookController, :handle
   end
 
+  # Fake Stripe Checkout (dev/test only — never compiled in prod).
+  if Application.compile_env(:music_studio, :fake_payments, false) do
+    scope "/", MusicStudioWeb do
+      pipe_through :browser
+      live "/fake-checkout/:token", FakeCheckoutLive
+    end
+  end
+
   # Enable LiveDashboard and Swoosh mailbox preview in development.
   # Declared before the Beacon site catch-all so they aren't shadowed.
   if Application.compile_env(:music_studio, :dev_routes) do
@@ -63,6 +75,19 @@ defmodule MusicStudioWeb.Router do
 
       live_dashboard "/dashboard", metrics: MusicStudioWeb.Telemetry
       forward "/mailbox", Plug.Swoosh.MailboxPreview
+    end
+  end
+
+  # Studio admin (billing, attendance, payments). Basic auth; LiveView joins re-checked.
+  scope "/admin", MusicStudioWeb.Admin do
+    pipe_through [:browser, :admin]
+
+    live_session :admin,
+      on_mount: [
+        MusicStudioWeb.Plugs.OriginGuard,
+        {MusicStudioWeb.Plugs.AdminAuth, :require_admin}
+      ] do
+      live "/", DashboardLive, :index
     end
   end
 

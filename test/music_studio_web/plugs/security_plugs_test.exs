@@ -41,8 +41,15 @@ defmodule MusicStudioWeb.SecurityPlugsTest do
 
       assert {:halt, _} = AdminAuth.on_mount(:require_admin, %{}, %{}, socket)
 
-      assert {:cont, ^socket} =
+      assert {:cont, _} =
                AdminAuth.on_mount(:require_admin, %{}, %{"admin_authenticated" => true}, socket)
+    end
+
+    test "on_mount assigns the admin actor from the session" do
+      socket = %Phoenix.LiveView.Socket{}
+      session = %{"admin_authenticated" => true, "admin_user" => "tristan"}
+      assert {:cont, socket} = AdminAuth.on_mount(:require_admin, %{}, session, socket)
+      assert socket.assigns.current_actor == "admin:tristan"
     end
   end
 

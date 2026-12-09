@@ -85,6 +85,11 @@ config :music_studio, MusicStudioWeb.Endpoint,
 # Enable dev routes for dashboard and mailbox
 config :music_studio, dev_routes: true
 
+# Dev shares a real database, so cron stays off unless asked for.
+unless System.get_env("OBAN_DEV_CRON") == "1" do
+  config :music_studio, Oban, cron: [timezone: "America/Vancouver", crontab: []]
+end
+
 # Local-only /cms basic-auth credentials (prod reads ADMIN_USER / ADMIN_PASSWORD).
 config :music_studio, :admin_auth, username: "admin", password: "admin"
 
@@ -108,6 +113,14 @@ config :phoenix_live_view,
 
 # Disable swoosh api client as it is only required for production adapters.
 config :swoosh, :api_client, false
+
+# Stripe is mocked in dev: checkout opens a local fake page that runs the real fulfillment.
+# `fake_payments` is compile_env (compiles the fake modules + route) — dev/test only.
+config :music_studio, fake_payments: true
+
+config :music_studio, :payments,
+  provider: MusicStudio.Billing.FakeProvider,
+  card_payments_enabled: true
 
 # Import development secrets if they exist. See config/dev.secret.example.exs
 # for the expected shape. Copy it to config/dev.secret.exs and fill in values.

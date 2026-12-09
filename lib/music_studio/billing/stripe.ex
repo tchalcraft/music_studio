@@ -14,6 +14,9 @@ defmodule MusicStudio.Billing.Stripe do
     * `construct_event/2` — verify a webhook's `Stripe-Signature` and decode its payload.
   """
 
+  @behaviour MusicStudio.Billing.PaymentProvider
+
+  alias MusicStudio.Billing
   alias MusicStudio.Billing.Invoice
 
   @default_base_url "https://api.stripe.com"
@@ -46,7 +49,7 @@ defmodule MusicStudio.Billing.Stripe do
   @doc """
   Creates a Stripe Checkout Session to pay `invoice`.
 
-  `mode: payment` for a single line item covering the invoice subtotal. The invoice id
+  `mode: payment` for a single line item covering the invoice total. The invoice id
   travels in both `client_reference_id` and `metadata[invoice_id]` so the webhook can
   reconcile the payment. (No tax is collected — Stripe Tax is intentionally not enabled.)
 
@@ -54,6 +57,7 @@ defmodule MusicStudio.Billing.Stripe do
 
   Returns `{:ok, %{id: session_id, url: hosted_url}}` or `{:error, reason}`.
   """
+  @impl true
   @spec create_checkout_session(Invoice.t(), keyword()) ::
           {:ok, %{id: String.t(), url: String.t()}} | {:error, term()}
   def create_checkout_session(%Invoice{} = invoice, opts) do
@@ -109,19 +113,22 @@ defmodule MusicStudio.Billing.Stripe do
 
     [
       {"mode", "payment"},
+      # Card only until billing Phase 7: async methods complete as payment_status "unpaid",
+      # which fulfillment would permanently refuse.
+      {"payment_method_types[0]", "card"},
       {"success_url", success_url},
       {"cancel_url", cancel_url},
       {"client_reference_id", invoice.id},
       {"metadata[invoice_id]", invoice.id},
       {"line_items[0][quantity]", "1"},
       {"line_items[0][price_data][currency]", currency},
-      {"line_items[0][price_data][unit_amount]", invoice.subtotal_cents},
+      {"line_items[0][price_data][unit_amount]", invoice.total_cents},
       {"line_items[0][price_data][product_data][name]", line_item_name(invoice)}
     ]
   end
 
-  defp line_item_name(%Invoice{id: id}) do
-    "Invoice #{id |> to_string() |> String.slice(0, 8)}"
+  defp line_item_name(%Invoice{} = invoice) do
+    "Invoice #{Billing.invoice_reference(invoice)}"
   end
 
   ## Signature verification

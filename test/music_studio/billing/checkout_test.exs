@@ -1,7 +1,10 @@
 defmodule MusicStudio.Billing.CheckoutTest do
   use MusicStudio.DataCase, async: true
 
+  import ExUnit.CaptureLog
+
   alias MusicStudio.Analytics
+  alias MusicStudio.Audit.Event
   alias MusicStudio.Billing
   alias MusicStudio.Billing.Checkout
   alias MusicStudio.Billing.Payment
@@ -30,6 +33,8 @@ defmodule MusicStudio.Billing.CheckoutTest do
         "client_reference_id" => invoice.id,
         "amount_total" => 6000,
         "currency" => "cad",
+        "payment_status" => "paid",
+        "livemode" => false,
         "payment_intent" => "pi_test_1",
         "total_details" => %{"amount_tax" => 0}
       },
@@ -66,6 +71,32 @@ defmodule MusicStudio.Billing.CheckoutTest do
       assert paid_event.metadata["method"] == "stripe"
     end
 
+    test "writes exactly one invoice.paid audit row", %{invoice: invoice} do
+      assert {:ok, payment} = Checkout.fulfill_session(session_for(invoice))
+
+      assert [event] = Repo.all(from e in Event, where: e.action == "invoice.paid")
+      assert event.actor == "stripe"
+      assert event.subject_type == "invoice"
+      assert event.subject_id == invoice.id
+      assert event.changes["status"] == ["open", "paid"]
+      assert event.changes["payment_id"] == payment.id
+      assert event.changes["amount_cents"] == 6000
+    end
+
+    test "logs a warning when the paid amount differs from the invoice total", %{
+      invoice: invoice
+    } do
+      log =
+        capture_log([level: :warning], fn ->
+          assert {:ok, %Payment{}} =
+                   Checkout.fulfill_session(session_for(invoice, %{"amount_total" => 5500}))
+        end)
+
+      assert log =~ invoice.id
+      assert log =~ "6000"
+      assert log =~ "5500"
+    end
+
     test "is idempotent on the checkout session id", %{invoice: invoice} do
       session = session_for(invoice)
 
@@ -89,6 +120,55 @@ defmodule MusicStudio.Billing.CheckoutTest do
     end
   end
 
+  describe "fulfill_session/1 guards" do
+    setup :open_invoice
+
+    for {field, value, reason} <- [
+          {"payment_status", "unpaid", :not_paid},
+          {"currency", "usd", :currency_mismatch},
+          {"livemode", true, :livemode_mismatch}
+        ] do
+      test "refuses a session with #{field}=#{inspect(value)}", %{invoice: invoice} do
+        s = session_for(invoice, %{unquote(field) => unquote(value)})
+        assert {:error, unquote(reason)} = Checkout.fulfill_session(s)
+        assert Repo.aggregate(Payment, :count) == 0
+        assert Billing.get_invoice!(invoice.id).status == :open
+      end
+    end
+
+    test "refuses to fulfill a draft, void or already-paid invoice" do
+      for status <- [:draft, :void, :paid] do
+        {:ok, inv} =
+          Billing.create_invoice(%{
+            status: status,
+            currency: "CAD",
+            subtotal_cents: 100,
+            total_cents: 100
+          })
+
+        assert {:error, :invoice_not_payable} =
+                 Checkout.fulfill_session(session_for(inv, %{"amount_total" => 100}))
+
+        assert Billing.get_invoice!(inv.id).status == status
+      end
+
+      assert Repo.aggregate(Payment, :count) == 0
+    end
+
+    test "fulfills an overdue invoice" do
+      {:ok, inv} =
+        Billing.create_invoice(%{
+          status: :overdue,
+          currency: "CAD",
+          subtotal_cents: 100,
+          total_cents: 100
+        })
+
+      assert {:ok, %Payment{}} =
+               Checkout.fulfill_session(session_for(inv, %{"amount_total" => 100}))
+    end
+  end
+
   describe "fulfill_session/1 error paths" do
     test "returns :invoice_not_found for an unknown invoice" do
       session = %{
@@ -96,6 +176,8 @@ defmodule MusicStudio.Billing.CheckoutTest do
         "client_reference_id" => Ecto.UUID.generate(),
         "amount_total" => 1000,
         "currency" => "cad",
+        "payment_status" => "paid",
+        "livemode" => false,
         "payment_intent" => "pi_x",
         "total_details" => %{"amount_tax" => 0}
       }
@@ -104,7 +186,14 @@ defmodule MusicStudio.Billing.CheckoutTest do
     end
 
     test "returns :missing_invoice_reference when no invoice id is present" do
-      session = %{"id" => "cs_test_noref", "amount_total" => 1000, "currency" => "cad"}
+      session = %{
+        "id" => "cs_test_noref",
+        "amount_total" => 1000,
+        "currency" => "cad",
+        "payment_status" => "paid",
+        "livemode" => false
+      }
+
       assert {:error, :missing_invoice_reference} = Checkout.fulfill_session(session)
     end
   end

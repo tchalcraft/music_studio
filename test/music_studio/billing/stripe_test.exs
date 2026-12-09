@@ -2,6 +2,7 @@ defmodule MusicStudio.Billing.StripeTest do
   # async: false — these tests mutate the global :stripe application env.
   use ExUnit.Case, async: false
 
+  alias MusicStudio.Billing
   alias MusicStudio.Billing.Invoice
   alias MusicStudio.Billing.Stripe
 
@@ -26,8 +27,13 @@ defmodule MusicStudio.Billing.StripeTest do
   end
 
   describe "create_checkout_session/2" do
-    test "posts a Checkout Session with Stripe Tax and returns {id, url}" do
-      invoice = %Invoice{id: Ecto.UUID.generate(), currency: "CAD", subtotal_cents: 6000}
+    test "posts a card-only Checkout Session and returns {id, url}" do
+      invoice = %Invoice{
+        id: Ecto.UUID.generate(),
+        currency: "CAD",
+        subtotal_cents: 6000,
+        total_cents: 6000
+      }
 
       Req.Test.stub(Stripe, fn conn ->
         {:ok, body, conn} = Plug.Conn.read_body(conn)
@@ -36,6 +42,9 @@ defmodule MusicStudio.Billing.StripeTest do
         assert conn.method == "POST"
         assert conn.request_path == "/v1/checkout/sessions"
         assert decoded =~ "mode=payment"
+        # Card only until billing Phase 7 can handle async (unpaid-at-completion) methods.
+        assert decoded =~ "payment_method_types[0]=card"
+        assert decoded =~ "product_data][name]=Invoice+#{Billing.invoice_reference(invoice)}"
         assert decoded =~ "line_items[0][price_data][unit_amount]=6000"
         assert decoded =~ "client_reference_id=#{invoice.id}"
         # Stripe Tax is intentionally not enabled.
@@ -55,8 +64,37 @@ defmodule MusicStudio.Billing.StripeTest do
                )
     end
 
+    test "charges the invoice total, not the subtotal" do
+      invoice = %Invoice{
+        id: Ecto.UUID.generate(),
+        currency: "CAD",
+        subtotal_cents: 6000,
+        tax_cents: 780,
+        total_cents: 6780
+      }
+
+      Req.Test.stub(Stripe, fn conn ->
+        {:ok, body, conn} = Plug.Conn.read_body(conn)
+        decoded = URI.decode(body)
+        assert decoded =~ "line_items[0][price_data][unit_amount]=6780"
+        refute decoded =~ "unit_amount]=6000"
+        Req.Test.json(conn, %{"id" => "cs_test_total", "url" => "https://x/pay"})
+      end)
+
+      assert {:ok, %{id: "cs_test_total"}} =
+               Stripe.create_checkout_session(invoice,
+                 success_url: "https://x/success",
+                 cancel_url: "https://x/cancel"
+               )
+    end
+
     test "surfaces a Stripe API error" do
-      invoice = %Invoice{id: Ecto.UUID.generate(), currency: "CAD", subtotal_cents: 6000}
+      invoice = %Invoice{
+        id: Ecto.UUID.generate(),
+        currency: "CAD",
+        subtotal_cents: 6000,
+        total_cents: 6000
+      }
 
       Req.Test.stub(Stripe, fn conn ->
         conn

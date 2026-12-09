@@ -35,6 +35,13 @@ holds only what is always true.
 - **Modules:** app module `MusicStudio`, web module `MusicStudioWeb`.
 - **Domain:** `MusicStudio.Leads` (inquiries) + `Leads.Notifier`; `MusicStudioWeb.HomeLive`
   (marketing page + inquiry form).
+- **Admin and billing foundations:** `/admin` (`MusicStudioWeb.Admin.*`) sits behind the
+  `ADMIN_USER`/`ADMIN_PASSWORD` basic auth; LiveViews get `current_actor` = `"admin:<user>"`.
+  **Oban** runs background jobs (queues `default`, `mailers`; cron off in dev unless
+  `OBAN_DEV_CRON=1`). `MusicStudio.Audit` writes the append-only `audit_events` table.
+  Payments go through the `Billing.PaymentProvider` seam. `Billing.FakeProvider` and
+  `/fake-checkout/:token` (`lib/music_studio/billing/fake_provider.ex`) are **dev/test only**
+  (compiled when `:fake_payments` is set); prod uses `Billing.Stripe`.
 
 ## Commands
 

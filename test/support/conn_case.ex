@@ -19,6 +19,8 @@ defmodule MusicStudioWeb.ConnCase do
 
   using do
     quote do
+      use Oban.Testing, repo: MusicStudio.Repo
+
       # The default endpoint for testing
       @endpoint MusicStudioWeb.Endpoint
 

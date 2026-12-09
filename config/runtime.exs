@@ -94,6 +94,11 @@ if config_env() == :prod do
     publishable_key: System.get_env("STRIPE_PUBLISHABLE_KEY"),
     webhook_secret: System.get_env("STRIPE_WEBHOOK_SECRET")
 
+  # Card payments stay off until the Stripe account is activated with live keys.
+  config :music_studio, :payments,
+    provider: MusicStudio.Billing.Stripe,
+    card_payments_enabled: System.get_env("CARD_PAYMENTS_ENABLED") == "true"
+
   # Resend transactional email (booking confirmations). RESEND_API_KEY from the env.
   if resend_key = System.get_env("RESEND_API_KEY") do
     config :music_studio, MusicStudio.Mailer,

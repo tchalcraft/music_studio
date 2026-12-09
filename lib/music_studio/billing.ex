@@ -15,6 +15,16 @@ defmodule MusicStudio.Billing do
 
   ## Invoices
 
+  @doc """
+  Short, human-quotable reference for an invoice (invoices have no number until Phase 4):
+  the last 8 characters of its id, uppercased. The tail is the random part of a UUIDv7.
+  Shown on the pay page, quoted in e-transfer instructions, and used as the Stripe line
+  item name, so all three always agree.
+  """
+  @spec invoice_reference(%{id: String.t()}) :: String.t()
+  def invoice_reference(%{id: id}),
+    do: id |> to_string() |> String.slice(-8, 8) |> String.upcase()
+
   def list_invoices, do: Repo.all(from i in active_scope(Invoice), order_by: [desc: i.issued_on])
 
   def get_invoice!(id), do: Repo.get!(Invoice, id)
