@@ -7,6 +7,30 @@ defmodule MusicStudio.BillingTest do
   alias MusicStudio.Billing.Payment
   alias MusicStudio.Teaching
 
+  describe "invoice total derivation" do
+    test "derives total_cents as subtotal + tax when no total is given" do
+      assert {:ok, invoice} =
+               Billing.create_invoice(%{status: :open, subtotal_cents: 6000, tax_cents: 780})
+
+      assert invoice.total_cents == 6780
+
+      assert {:ok, invoice} = Billing.create_invoice(%{status: :open, subtotal_cents: 6000})
+      assert invoice.total_cents == 6000
+    end
+
+    test "keeps an explicitly given total_cents" do
+      assert {:ok, invoice} =
+               Billing.create_invoice(%{
+                 status: :open,
+                 subtotal_cents: 6000,
+                 tax_cents: 780,
+                 total_cents: 5000
+               })
+
+      assert invoice.total_cents == 5000
+    end
+  end
+
   test "invoice → line item → payment round-trip" do
     {:ok, guardian} = Teaching.create_guardian(%{first_name: "Pat", last_name: "Payer"})
 

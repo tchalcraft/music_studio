@@ -47,10 +47,27 @@ defmodule MusicStudio.Billing.Invoice do
       :student_id
     ])
     |> validate_required([:status, :currency])
+    |> derive_total(attrs)
     |> validate_number(:subtotal_cents, greater_than_or_equal_to: 0)
     |> validate_number(:tax_cents, greater_than_or_equal_to: 0)
     |> validate_number(:total_cents, greater_than_or_equal_to: 0)
     |> assoc_constraint(:guardian)
     |> assoc_constraint(:student)
+  end
+
+  # No total supplied (and none stored yet): charge subtotal + tax rather than a silent $0.
+  # An explicit total_cents (even 0) or an already-stored one is never overwritten.
+  defp derive_total(changeset, attrs) do
+    given? = Map.has_key?(attrs, :total_cents) or Map.has_key?(attrs, "total_cents")
+
+    if not given? and get_field(changeset, :total_cents) == 0 do
+      put_change(
+        changeset,
+        :total_cents,
+        (get_field(changeset, :subtotal_cents) || 0) + (get_field(changeset, :tax_cents) || 0)
+      )
+    else
+      changeset
+    end
   end
 end

@@ -123,6 +123,33 @@ defmodule MusicStudioWeb.InvoicePayLiveTest do
       refute_received :provider_called
     end
 
+    test "a zero-total invoice shows no pay options and starts no checkout", %{conn: conn} do
+      {:ok, invoice} =
+        Billing.create_invoice(%{
+          status: :open,
+          currency: "CAD",
+          subtotal_cents: 5000,
+          total_cents: 0
+        })
+
+      {:ok, view, _} = live(conn, ~p"/invoices/#{invoice.id}/pay")
+      refute has_element?(view, "#pay-now")
+      refute has_element?(view, "#pay-by-etransfer")
+      assert render_click(view, "pay", %{}) =~ "can&#39;t be paid by card"
+      refute_received :provider_called
+    end
+
+    test "an invoice voided after mount can't start a checkout", %{conn: conn} do
+      invoice = create_invoice(:open)
+      {:ok, view, _} = live(conn, ~p"/invoices/#{invoice.id}/pay")
+      assert has_element?(view, "#pay-now")
+
+      {:ok, _} = invoice |> Ecto.Changeset.change(status: :void) |> MusicStudio.Repo.update()
+
+      assert render_click(view, "pay", %{}) =~ "can&#39;t be paid by card"
+      refute_received :provider_called
+    end
+
     test "a not-found invoice doesn't crash or start checkout", %{conn: conn} do
       {:ok, view, _} = live(conn, ~p"/invoices/#{Ecto.UUID.generate()}/pay")
       assert render_click(view, "pay", %{}) =~ "invoice-not-found"

@@ -29,10 +29,23 @@ defmodule MusicStudioWeb.InvoicePayLive do
   def handle_event(
         "pay",
         _params,
-        %{assigns: %{card_payments: true, payable: true, invoice: %{}}} = socket
+        %{assigns: %{card_payments: true, invoice: %{id: id}}} = socket
       ) do
-    invoice = socket.assigns.invoice
+    # Re-fetch: the assigns may be stale (voided, paid or edited since mount).
+    invoice = fetch_invoice(id)
 
+    if payable?(invoice) do
+      start_checkout(socket, invoice)
+    else
+      {:noreply, assign(socket, :error, "This invoice can't be paid by card right now.")}
+    end
+  end
+
+  def handle_event("pay", _params, socket) do
+    {:noreply, assign(socket, :error, "This invoice can't be paid by card right now.")}
+  end
+
+  defp start_checkout(socket, invoice) do
     opts = [
       success_url: url(~p"/invoices/#{invoice.id}/pay/success"),
       cancel_url: url(~p"/invoices/#{invoice.id}/pay/cancel")
@@ -48,15 +61,13 @@ defmodule MusicStudioWeb.InvoicePayLive do
     end
   end
 
-  def handle_event("pay", _params, socket) do
-    {:noreply, assign(socket, :error, "This invoice can't be paid by card right now.")}
-  end
-
   # Short, human-quotable reference (invoices have no number until Phase 4): the last 8
   # characters of the id, which are random in a UUIDv7.
   defp reference(%{id: id}), do: id |> String.slice(-8, 8) |> String.upcase()
 
-  defp payable?(%{status: status}), do: status in [:open, :overdue]
+  defp payable?(%{status: status, total_cents: total}) when is_integer(total),
+    do: status in [:open, :overdue] and total > 0
+
   defp payable?(_), do: false
 
   defp fetch_invoice(id) do
