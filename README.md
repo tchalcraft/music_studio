@@ -19,6 +19,10 @@ with a CMS so content can be edited without a developer.
   (`ms-` classes in `assets/css/app.css`).
 - **Swoosh** for inquiry-notification email; **gettext** for i18n.
 - `MusicStudio.Leads` context captures inquiries (DB + email), independent of the CMS.
+- **Oban** for background jobs (Basic engine, in-node PG notifier, small queues sharing the
+  Repo pool). It's installed but has no jobs yet. Billing's month-end jobs arrive in later phases.
+
+**Architecture, with diagrams:** [`docs/architecture.md`](docs/architecture.md).
 
 Key modules: app `MusicStudio`, web `MusicStudioWeb`; `MusicStudioWeb.HomeLive` (the
 marketing page + inquiry form), `MusicStudio.Leads` / `Leads.Notifier`,
@@ -83,6 +87,47 @@ uses `RESEND_API_KEY`. Tunables live under `config :music_studio, MusicStudio.Sc
 (`studio_timezone`, `working_days`, `working_start`/`working_end`, `slot_grid_minutes`,
 `buffer_minutes`, `min_notice_minutes`).
 
+## Billing & payments
+
+Billing is being built in phases. The roadmap is
+[`docs/superpowers/plans/2026-12-08-billing-roadmap.md`](docs/superpowers/plans/2026-12-08-billing-roadmap.md),
+and the spec is
+[`docs/superpowers/specs/2026-12-07-billing-bookkeeping-design.md`](docs/superpowers/specs/2026-12-07-billing-bookkeeping-design.md).
+**Phase 1 (Foundations) is live.**
+
+- **Monthly in arrears.** Only completed lessons are billed. No GST is charged, since the
+  studio isn't registered.
+- **Pay page** (`/invoices/:id/pay`). Production shows **Interac e-Transfer instructions** with
+  an invoice *Reference*. Card checkout is hidden until `CARD_PAYMENTS_ENABLED=true`, which
+  waits on Stripe activation and billing Phase 7.
+- **Card checkout sits behind a provider seam** (`Billing.PaymentProvider`):
+  - In dev and test, `Billing.FakeProvider` opens `/fake-checkout/:token`. "Simulate success"
+    runs the real `Checkout.fulfill_session/1`. The fake modules and route are compiled only
+    in dev and test, never in prod.
+  - Fulfillment refuses unpaid sessions, a currency mismatch, a test/live mode mismatch, and
+    invoices that aren't open or overdue. Each refusal is logged and audited.
+- **Audit log** (`MusicStudio.Audit`). It's append-only: database triggers block
+  `UPDATE`, `DELETE` and `TRUNCATE`, and billing writes record an audit row in the same
+  transaction.
+- **Receipts and statements** are not emailed by default. A per-account delivery preference
+  and ad hoc date-window statements arrive in Phases 2 and 5.
+
+**Try it locally:**
+1. Create an open invoice:
+   `mix run -e 'MusicStudio.Billing.create_invoice(%{status: :open, currency: "CAD", subtotal_cents: 7000}) |> IO.inspect'`
+2. Open `/invoices/<id>/pay`, click **Pay now**, then click **Simulate success**.
+
+## Admin area
+
+`/admin` (studio admin, which billing pages will join) and `/cms` (Beacon) are protected in
+three layers:
+1. **Cloudflare Access.** A one-time email code, for owners only. A WAF scanner rule still
+   blocks lookalike paths such as `/administrator`.
+2. **The origin guard,** which only accepts requests that came through Cloudflare.
+3. **App basic auth** (`ADMIN_USER` / `ADMIN_PASSWORD`, which fails closed).
+
+LiveViews under `/admin` receive `current_actor` (`"admin:<user>"`), which audit rows record.
+
 ## AI coding agents
 
 Framework guidance is split into skills under `.claude/skills/` (mirrored to
@@ -131,6 +176,16 @@ Turnstile, origin guard).
 
 Full deployment/DNS/TLS runbook: `../docs/architecture.md` (Deployment section) and
 `../checkpoint.md`. General Phoenix deploy docs: https://phoenix.hexdocs.pm/deployment.html.
+
+## Docs
+
+| Doc | What's in it |
+|---|---|
+| [`docs/architecture.md`](docs/architecture.md) | App architecture, request and security path, billing flows, data model (diagrams) |
+| [`docs/runbook.md`](docs/runbook.md) | Operations: services, env vars, deploys, Stripe go-live, Oban |
+| [`docs/user-journey.md`](docs/user-journey.md) | Visitor and teacher journeys |
+| [`docs/superpowers/`](docs/superpowers/) | Design specs and implementation plans |
+| [`CHANGELOG.md`](CHANGELOG.md) | What shipped, and when |
 
 ## Learn more
 
