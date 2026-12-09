@@ -16,6 +16,7 @@ defmodule MusicStudio.Billing.Stripe do
 
   @behaviour MusicStudio.Billing.PaymentProvider
 
+  alias MusicStudio.Billing
   alias MusicStudio.Billing.Invoice
 
   @default_base_url "https://api.stripe.com"
@@ -126,8 +127,8 @@ defmodule MusicStudio.Billing.Stripe do
     ]
   end
 
-  defp line_item_name(%Invoice{id: id}) do
-    "Invoice #{id |> to_string() |> String.slice(0, 8)}"
+  defp line_item_name(%Invoice{} = invoice) do
+    "Invoice #{Billing.invoice_reference(invoice)}"
   end
 
   ## Signature verification

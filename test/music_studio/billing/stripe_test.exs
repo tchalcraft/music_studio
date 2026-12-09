@@ -2,6 +2,7 @@ defmodule MusicStudio.Billing.StripeTest do
   # async: false — these tests mutate the global :stripe application env.
   use ExUnit.Case, async: false
 
+  alias MusicStudio.Billing
   alias MusicStudio.Billing.Invoice
   alias MusicStudio.Billing.Stripe
 
@@ -26,7 +27,7 @@ defmodule MusicStudio.Billing.StripeTest do
   end
 
   describe "create_checkout_session/2" do
-    test "posts a Checkout Session with Stripe Tax and returns {id, url}" do
+    test "posts a card-only Checkout Session and returns {id, url}" do
       invoice = %Invoice{
         id: Ecto.UUID.generate(),
         currency: "CAD",
@@ -43,6 +44,7 @@ defmodule MusicStudio.Billing.StripeTest do
         assert decoded =~ "mode=payment"
         # Card only until billing Phase 7 can handle async (unpaid-at-completion) methods.
         assert decoded =~ "payment_method_types[0]=card"
+        assert decoded =~ "product_data][name]=Invoice+#{Billing.invoice_reference(invoice)}"
         assert decoded =~ "line_items[0][price_data][unit_amount]=6000"
         assert decoded =~ "client_reference_id=#{invoice.id}"
         # Stripe Tax is intentionally not enabled.

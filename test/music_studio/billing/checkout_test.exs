@@ -136,8 +136,8 @@ defmodule MusicStudio.Billing.CheckoutTest do
       end
     end
 
-    test "refuses to fulfill a draft or void invoice" do
-      for status <- [:draft, :void] do
+    test "refuses to fulfill a draft, void or already-paid invoice" do
+      for status <- [:draft, :void, :paid] do
         {:ok, inv} =
           Billing.create_invoice(%{
             status: status,
@@ -148,6 +148,8 @@ defmodule MusicStudio.Billing.CheckoutTest do
 
         assert {:error, :invoice_not_payable} =
                  Checkout.fulfill_session(session_for(inv, %{"amount_total" => 100}))
+
+        assert Billing.get_invoice!(inv.id).status == status
       end
 
       assert Repo.aggregate(Payment, :count) == 0

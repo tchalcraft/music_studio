@@ -7,6 +7,11 @@ defmodule MusicStudio.BillingTest do
   alias MusicStudio.Billing.Payment
   alias MusicStudio.Teaching
 
+  test "invoice_reference/1 is the last 8 characters of the id, uppercased" do
+    id = "01930000-0000-7000-8000-00abcdef1234"
+    assert Billing.invoice_reference(%Invoice{id: id}) == "CDEF1234"
+  end
+
   describe "invoice total derivation" do
     test "derives total_cents as subtotal + tax when no total is given" do
       assert {:ok, invoice} =

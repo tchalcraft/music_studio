@@ -47,6 +47,8 @@ services:
         sync: false
       - key: STRIPE_WEBHOOK_SECRET
         sync: false
+      - key: CARD_PAYMENTS_ENABLED  # off until billing Phase 7 + Stripe activation
+        sync: false
       - key: ADMIN_USER          # /cms basic auth; unset = /cms locked for everyone
         sync: false
       - key: ADMIN_PASSWORD

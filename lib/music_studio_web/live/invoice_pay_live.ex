@@ -61,10 +61,6 @@ defmodule MusicStudioWeb.InvoicePayLive do
     end
   end
 
-  # Short, human-quotable reference (invoices have no number until Phase 4): the last 8
-  # characters of the id, which are random in a UUIDv7.
-  defp reference(%{id: id}), do: id |> String.slice(-8, 8) |> String.upcase()
-
   defp payable?(%{status: status, total_cents: total}) when is_integer(total),
     do: status in [:open, :overdue] and total > 0
 
@@ -124,7 +120,9 @@ defmodule MusicStudioWeb.InvoicePayLive do
                 <p class="ms-eyebrow">Music Studio</p>
                 <h1 class="ms-card__title">Pay your invoice</h1>
 
-                <p class="ms-note" id="invoice-reference">Reference: {reference(@invoice)}</p>
+                <p class="ms-note" id="invoice-reference">
+                  Reference: {Billing.invoice_reference(@invoice)}
+                </p>
 
                 <dl class="ms-list" style="margin-top:1.5rem">
                   <div style="display:flex;justify-content:space-between">
@@ -157,7 +155,7 @@ defmodule MusicStudioWeb.InvoicePayLive do
                   <h2 class="ms-card__title">Pay by Interac e-Transfer</h2>
                   <p class="ms-note">
                     Send {money(@invoice.total_cents, @invoice.currency)} to <strong>{MusicStudio.Scheduling.studio_identity().email}</strong>, with reference
-                    <strong>{reference(@invoice)}</strong>
+                    <strong>{Billing.invoice_reference(@invoice)}</strong>
                     in the message.
                   </p>
                 </div>
