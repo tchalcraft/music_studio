@@ -64,6 +64,13 @@ defmodule MusicStudioWeb.Router do
     post "/stripe", StripeWebhookController, :handle
   end
 
+  # Sitemap for the hand-built pages. Beacon's /sitemap.xml only lists CMS pages, so this
+  # one is separate. No pipeline: it needs no session, CSRF or layout. Before the Beacon
+  # catch-all so it isn't shadowed.
+  scope "/", MusicStudioWeb do
+    get "/sitemap-pages.xml", SitemapController, :pages
+  end
+
   # Fake Stripe Checkout (dev/test only — never compiled in prod).
   if Application.compile_env(:music_studio, :fake_payments, false) do
     scope "/", MusicStudioWeb do

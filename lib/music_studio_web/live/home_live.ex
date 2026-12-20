@@ -31,6 +31,7 @@ defmodule MusicStudioWeb.HomeLive do
     {:ok,
      socket
      |> Tracking.enable()
+     |> assign(:canonical_url, MusicStudioWeb.SEO.canonical_url("/"))
      |> assign(:address, address)
      |> assign(:offerings, MusicStudio.Catalog.list_offerings())
      |> assign(:maps_url, "https://www.google.com/maps/search/?api=1&query=" <> query)

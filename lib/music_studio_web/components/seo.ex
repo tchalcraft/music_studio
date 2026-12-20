@@ -11,6 +11,13 @@ defmodule MusicStudioWeb.SEO do
   @default_image "/images/tristan.jpeg"
 
   @doc """
+  The absolute canonical URL for a site path (`"/"` is the site root). Pass the path only,
+  never a query string, so every variant of a page canonicalizes to one URL.
+  """
+  def canonical_url("/"), do: @site_url
+  def canonical_url("/" <> _ = path), do: @site_url <> path
+
+  @doc """
   Renders meta tags for the page: description, Open Graph, Twitter card, and canonical.
   Uses assigns overrides with fallback to site-wide defaults.
   """

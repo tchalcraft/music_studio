@@ -20,6 +20,7 @@ defmodule MusicStudioWeb.PianoLessonsLive do
     {:ok,
      socket
      |> Tracking.enable()
+     |> assign(:canonical_url, MusicStudioWeb.SEO.canonical_url("/piano-lessons"))
      |> assign(:page_title, "Piano Lessons in White Rock")
      |> assign(:meta_description, @meta_description)
      |> assign(:offerings, offerings)
