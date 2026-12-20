@@ -28,6 +28,7 @@ defmodule MusicStudioWeb.BookingLive do
 
     {:ok,
      socket
+     |> Tracking.enable()
      |> assign(:page_title, "Book a lesson")
      |> assign(:step, :lesson)
      |> assign(:instruments, Catalog.list_instruments())

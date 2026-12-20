@@ -36,15 +36,23 @@ defmodule MusicStudioWeb.Router do
   scope "/", MusicStudioWeb do
     pipe_through :browser
 
-    live "/", HomeLive
+    # The root layout only re-renders on a full page load, so the Google tag (rendered
+    # there for LiveViews that call Tracking.enable/1) would survive live navigation
+    # onto a private page. Separate live_sessions force a full load across the boundary.
+    # Only public pages whose URL carries no token or id belong in :public_tracked.
+    live_session :public_tracked do
+      live "/", HomeLive
+      live "/book", BookingLive
+    end
 
-    live "/book", BookingLive
-    live "/book/manage/:token", BookingManageLive
+    live_session :private do
+      live "/book/manage/:token", BookingManageLive
 
-    # Pay an invoice via Stripe Checkout. The id is an unguessable UUIDv7 (no auth yet).
-    live "/invoices/:id/pay", InvoicePayLive, :show
-    live "/invoices/:id/pay/success", InvoicePayLive, :success
-    live "/invoices/:id/pay/cancel", InvoicePayLive, :cancel
+      # Pay an invoice via Stripe Checkout. The id is an unguessable UUIDv7 (no auth yet).
+      live "/invoices/:id/pay", InvoicePayLive, :show
+      live "/invoices/:id/pay/success", InvoicePayLive, :success
+      live "/invoices/:id/pay/cancel", InvoicePayLive, :cancel
+    end
   end
 
   # Stripe webhooks. No CSRF/session (the :api pipeline), signature-verified in the

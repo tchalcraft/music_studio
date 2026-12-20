@@ -25,6 +25,7 @@ defmodule MusicStudioWeb.HomeLive do
   def mount(_params, _session, socket) do
     {:ok,
      socket
+     |> Tracking.enable()
      |> assign(:page_title, "Voice, Piano & Guitar Lessons")
      |> assign(:sent, false)
      |> assign_form(Leads.change_lead(%Lead{}))}

@@ -333,6 +333,22 @@ defmodule MusicStudioWeb.BookingLiveTest do
       assert Enum.sort(Map.keys(params)) == @allowed
     end
 
+    # set_cadence takes whatever the client sends; only a known cadence may reach Google.
+    test "an unknown cadence is dropped from booking_confirmed", %{conn: conn} do
+      stub_far_future()
+      {:ok, view, _} = live(conn, "/book")
+      render_change(view, "choose", %{"instrument_slug" => "piano", "duration_minutes" => "60"})
+      render_change(view, "set_cadence", %{"cadence" => "sam@example.com"})
+      render_click(view, "pick_pattern", %{"start" => @first_slot_iso})
+      render_click(view, "to_details", %{})
+      render_submit(view, "book", book_params())
+
+      assert_push_event(view, "track", %{event: "booking_confirmed", params: params})
+      refute Map.has_key?(params, :cadence)
+      assert Enum.sort(Map.keys(params)) == @allowed -- [:cadence]
+      refute inspect(params) =~ "example.com"
+    end
+
     test "value and currency are omitted when the offering has no price", %{conn: conn} do
       stub_far_future()
       {:ok, view, _} = live(conn, "/book")

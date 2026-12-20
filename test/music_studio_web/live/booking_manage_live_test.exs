@@ -1,5 +1,6 @@
 defmodule MusicStudioWeb.BookingManageLiveTest do
   use MusicStudioWeb.ConnCase, async: false
+  import ExUnit.CaptureLog
   import Phoenix.LiveViewTest
 
   import MusicStudio.SchedulingStubs
@@ -56,6 +57,42 @@ defmodule MusicStudioWeb.BookingManageLiveTest do
       })
 
     %{series: series}
+  end
+
+  test "the manage page (token in the URL) renders no Google tag", %{
+    conn: conn,
+    series: %{enrollment: enr}
+  } do
+    original = Application.get_env(:music_studio, :google_tags)
+    Application.put_env(:music_studio, :google_tags, ga4_id: "G-TEST123", ads_id: "AW-111")
+    on_exit(fn -> Application.put_env(:music_studio, :google_tags, original) end)
+
+    html = conn |> get("/book/manage/#{enr.booking_token}") |> html_response(200)
+
+    refute html =~ "googletagmanager"
+    refute html =~ "gtag("
+    refute html =~ "google-tags"
+  end
+
+  # The tag lives in the root layout, which only re-renders on a full page load. A live
+  # navigation from a tracked page onto the manage page would keep the tag, so the two
+  # sit in different live_sessions and the client falls back to a full page load.
+  test "navigating from /book to the manage page is not a live navigation", %{
+    conn: conn,
+    series: %{enrollment: enr}
+  } do
+    {:ok, home, _} = live(conn, "/")
+    assert {:ok, book, _} = live_redirect(home, to: "/book")
+
+    log =
+      capture_log(fn ->
+        assert {:error, {:redirect, %{to: to}}} =
+                 live_redirect(book, to: "/book/manage/#{enr.booking_token}")
+
+        assert URI.parse(to).path == "/book/manage/#{enr.booking_token}"
+      end)
+
+    assert log =~ "redirecting across live_sessions"
   end
 
   test "a series manage page lists upcoming lessons and can skip one", %{

@@ -15,6 +15,22 @@ defmodule MusicStudioWeb.Tracking do
 
   alias MusicStudio.Catalog
 
+  # The only query params that may reach Google: ad-click ids and UTM tags, which GA4
+  # reads from page_location to attribute a session. `assets/js/tracking.js` keeps the
+  # same list (CAMPAIGN_PARAMS); a test checks the two match.
+  @campaign_params ~w(gclid gbraid wbraid utm_source utm_medium utm_campaign utm_term utm_content)
+
+  @cadences ~w(once weekly biweekly)
+
+  @doc """
+  Opts a LiveView into the Google tag. Call it in `mount/3`: `socket |> Tracking.enable()`.
+  Pages are opt-in because the root layout is shared with pages whose URLs carry secrets
+  (booking tokens, Stripe session ids, admin), which must never reach Google. The route
+  must also sit in the router's `:public_tracked` live_session: the root layout only
+  re-renders on a full page load, and crossing live_sessions forces one.
+  """
+  def enable(socket), do: Phoenix.Component.assign(socket, :google_tag, true)
+
   @doc "The configured tag ids as a map; every value is nil when unset."
   def tags do
     config = Application.get_env(:music_studio, :google_tags) || []
@@ -31,17 +47,15 @@ defmodule MusicStudioWeb.Tracking do
   Pushes the conversion event to the client. Call only from a success branch.
 
   * `:booking_confirmed` takes `instrument`, `lesson_length_min` and `cadence`
-    (`"once" | "weekly" | "biweekly"`); adds the per-lesson `value` (CAD) from the
-    matching active offering, or omits `value`/`currency` when none is found.
+    (`"once" | "weekly" | "biweekly"`; any other value drops the key); adds the
+    per-lesson `value` (CAD) from the matching active offering, or omits
+    `value`/`currency` when none is found.
   * `:enquiry_submitted` takes `instrument` only.
   """
   def track(socket, :booking_confirmed, %{} = attrs) do
     params =
-      %{
-        instrument: attrs.instrument,
-        lesson_length_min: attrs.lesson_length_min,
-        cadence: attrs.cadence
-      }
+      %{instrument: attrs.instrument, lesson_length_min: attrs.lesson_length_min}
+      |> put_cadence(attrs.cadence)
       |> put_value(attrs.lesson_length_min)
 
     push(socket, "booking_confirmed", params)
@@ -52,6 +66,12 @@ defmodule MusicStudioWeb.Tracking do
 
   defp push(socket, event, params),
     do: Phoenix.LiveView.push_event(socket, "track", %{event: event, params: params})
+
+  # Only a known cadence leaves for Google; anything else drops the key.
+  defp put_cadence(params, cadence) when cadence in @cadences,
+    do: Map.put(params, :cadence, cadence)
+
+  defp put_cadence(params, _cadence), do: params
 
   defp put_value(params, minutes) do
     offering =
@@ -66,13 +86,21 @@ defmodule MusicStudioWeb.Tracking do
     end
   end
 
+  @doc "The query params `page_location` may keep (ad-click ids and UTM tags), in order."
+  def campaign_params, do: @campaign_params
+
   @doc """
-  The gtag loader and config, rendered only when an id is set. Nothing about the visitor
-  is interpolated: just the operator's ids.
+  The gtag loader and config, rendered only when the page opted in (`enable/1`) and an id
+  is set. Nothing about the visitor is interpolated: just the operator's ids. The config
+  calls pin `page_location` to origin + path + only the `campaign_params/0` in the query
+  (no hash), so automatic hits never carry a token or session id. Both configs set
+  `send_page_view: false`: `assets/js/tracking.js` sends page views itself.
   """
+  attr :enabled, :boolean, default: false
+
   def google_tag(assigns) do
     tags = tags()
-    primary = tags.ga4_id || tags.ads_id
+    primary = assigns.enabled && (tags.ga4_id || tags.ads_id)
 
     assigns =
       assigns
@@ -98,20 +126,27 @@ defmodule MusicStudioWeb.Tracking do
   end
 
   defp inline_script(tags) do
+    page = "send_page_view: false, page_location: pageLocation, page_path: location.pathname"
+
     configs =
-      [
-        tags.ga4_id && "gtag('config', #{js(tags.ga4_id)}, {send_page_view: false});",
-        tags.ads_id && "gtag('config', #{js(tags.ads_id)});"
-      ]
+      [tags.ga4_id, tags.ads_id]
       |> Enum.filter(& &1)
+      |> Enum.map(&"gtag('config', #{js(&1)}, {#{page}});")
 
     Enum.join(
       [
         "window.dataLayer = window.dataLayer || [];",
         "function gtag(){dataLayer.push(arguments);}",
-        "gtag('js', new Date());"
-        | configs
-      ],
+        "gtag('js', new Date());",
+        "(function () {",
+        # Mirrors redactedLocation() in assets/js/tracking.js.
+        "var keep = #{js(@campaign_params)}, kept = new URLSearchParams();",
+        "new URLSearchParams(location.search).forEach(function (v, k) {",
+        "if (keep.indexOf(k) !== -1) kept.append(k, v);",
+        "});",
+        "var query = kept.toString();",
+        "var pageLocation = location.origin + location.pathname + (query ? '?' + query : '');"
+      ] ++ configs ++ ["})();"],
       "\n"
     )
   end
