@@ -12,6 +12,14 @@ issues are `#N`, PRs are `PR #N`, and Fizzy cards are `Fizzy #N`.
 
 ## Unreleased
 
+### Added
+- Google tag (GA4 + Google Ads) with conversion tracking: `booking_confirmed` (primary, with
+  instrument, lesson length, cadence and per-lesson CAD value) and `enquiry_submitted`
+  (secondary, instrument only). The tag renders only when `GA4_MEASUREMENT_ID` /
+  `GOOGLE_ADS_ID` are set, and no name, email or phone is ever sent. The Ads account had recorded
+  0 conversions. Refs #62 #63 #64 #57.
+- The server-side `lesson_booked` event now records `duration_minutes`.
+
 ### Changed
 - Card checkout is mocked in dev; in production the pay page shows e-transfer instructions until
   card payments are switched on (`CARD_PAYMENTS_ENABLED=true`, after Stripe is activated).

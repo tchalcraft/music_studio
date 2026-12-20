@@ -8,6 +8,7 @@ defmodule MusicStudioWeb.BookingLive do
   alias MusicStudio.Catalog
   alias MusicStudio.Scheduling
   alias MusicStudioWeb.FormGuard
+  alias MusicStudioWeb.Tracking
 
   import MusicStudioWeb.FormGuard, only: [turnstile: 1]
 
@@ -206,7 +207,7 @@ defmodule MusicStudioWeb.BookingLive do
 
     case Scheduling.create_booking(attrs) do
       {:ok, lesson} ->
-        {:noreply, assign(socket, booked: lesson, step: :done)}
+        {:noreply, socket |> assign(booked: lesson, step: :done) |> track_booking()}
 
       {:error, :slot_taken} ->
         {:noreply,
@@ -237,7 +238,7 @@ defmodule MusicStudioWeb.BookingLive do
     case Scheduling.create_series(attrs) do
       {:ok, %{lessons: lessons, conflicted: conflicted}} ->
         summary = %{count: length(lessons), conflicted: conflicted}
-        {:noreply, assign(socket, booked_series: summary, step: :done)}
+        {:noreply, socket |> assign(booked_series: summary, step: :done) |> track_booking()}
 
       {:error, contact} when contact in [:name_required, :email_required] ->
         {:noreply, put_flash(socket, :error, "Please enter your name and email.")}
@@ -245,6 +246,15 @@ defmodule MusicStudioWeb.BookingLive do
       {:error, _} ->
         {:noreply, put_flash(socket, :error, "Something went wrong. Please try again.")}
     end
+  end
+
+  # One conversion per booking; a series counts once, `cadence` tells the two apart.
+  defp track_booking(socket) do
+    Tracking.track(socket, :booking_confirmed, %{
+      instrument: socket.assigns.instrument_slug,
+      lesson_length_min: socket.assigns.duration_minutes,
+      cadence: socket.assigns.cadence
+    })
   end
 
   defp maybe_preview(%{assigns: %{cadence: "once"}} = socket),

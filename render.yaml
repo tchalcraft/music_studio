@@ -59,3 +59,11 @@ services:
         sync: false
       - key: TURNSTILE_SECRET_KEY
         sync: false
+      - key: GA4_MEASUREMENT_ID  # Google tag (G-XXXX); all four GOOGLE_*/GA4_* unset = no tag renders
+        sync: false
+      - key: GOOGLE_ADS_ID       # AW-XXXX, the Ads conversion account
+        sync: false
+      - key: GOOGLE_ADS_BOOKING_LABEL  # conversion label for booking_confirmed
+        sync: false
+      - key: GOOGLE_ADS_ENQUIRY_LABEL  # conversion label for enquiry_submitted
+        sync: false

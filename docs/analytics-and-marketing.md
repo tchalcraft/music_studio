@@ -60,9 +60,31 @@ surface for a future lakehouse/BI pipeline (e.g. Databricks).
 
 ### Deliberately deferred
 
-- No client-side tracking (page views, scroll, clicks) — events are server-side domain facts only.
-- No third-party analytics (GA4, Mixpanel, Segment) and no tracking pixels.
-- No cookie-consent banner (none needed while there's no client-side tracking; revisit if that changes).
+- No scroll or click tracking, and no third-party analytics beyond the Google tag below
+  (no Mixpanel, Segment or other pixels).
+- No cookie-consent banner yet. The Google tag sets cookies, so revisit this and the privacy
+  policy (R4 of the redesign plan) before the tag is enabled in production.
+
+### Google tag (GA4 + Google Ads conversions)
+
+`MusicStudioWeb.Tracking` renders the gtag loader in the root layout **only when**
+`GA4_MEASUREMENT_ID` or `GOOGLE_ADS_ID` is set (`config :music_studio, :google_tags`, read in
+`config/runtime.exs`; unset in dev/test, so no Google script loads). Pages are tracked manually
+(`send_page_view: false`) by `assets/js/tracking.js` on LiveView navigation.
+
+| Event | Fired from | Params |
+|-------|-----------|--------|
+| `page_view` | `phx:page-loading-stop` (initial, patch, redirect) | page location, path, title |
+| `booking_confirmed` (primary conversion) | `BookingLive` success branches (single and series) | `instrument`, `lesson_length_min`, `cadence` (`once`/`weekly`/`biweekly`), `value` (per-lesson CAD), `currency` |
+| `enquiry_submitted` (secondary) | `HomeLive.create_lead/2` success | `instrument` |
+
+When `GOOGLE_ADS_BOOKING_LABEL` / `GOOGLE_ADS_ENQUIRY_LABEL` is set, the matching event also
+sends an Ads `conversion` hit. A series counts as one conversion. `value` comes from the active
+offering's price and is omitted if none matches.
+
+**No PII rule:** no name, email, phone or message is ever sent in an analytics event or rendered
+into the tag markup. `Tracking.track/3` builds params from an explicit allowlist, so call sites
+can't add fields.
 
 ---
 

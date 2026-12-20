@@ -55,4 +55,14 @@ import Config
 #       api_key: "re_..."
 #     config :swoosh, :api_client, Swoosh.ApiClient.Req
 #
+# Google tag (GA4 + Ads conversions): unset in dev, so no tag loads. To exercise it locally,
+# add to config/dev.secret.exs (prod reads GA4_MEASUREMENT_ID, GOOGLE_ADS_ID,
+# GOOGLE_ADS_BOOKING_LABEL and GOOGLE_ADS_ENQUIRY_LABEL):
+#
+#     config :music_studio, :google_tags,
+#       ga4_id: "G-XXXXXXXXXX",
+#       ads_id: "AW-XXXXXXXXXX",
+#       ads_booking_label: "…",
+#       ads_enquiry_label: "…"
+#
 # Other external service integrations (analytics) will follow the same pattern.

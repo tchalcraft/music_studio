@@ -232,6 +232,8 @@ services:
       - STRIPE_SECRET_KEY        # ← Required at boot (runtime.exs raises without it)
       - STRIPE_PUBLISHABLE_KEY / STRIPE_WEBHOOK_SECRET
       - GOOGLE_SERVICE_ACCOUNT_KEY / GOOGLE_AVAILABILITY_CALENDAR_ID (optional)
+      - GA4_MEASUREMENT_ID / GOOGLE_ADS_ID (optional; neither set = no Google tag renders)
+      - GOOGLE_ADS_BOOKING_LABEL / GOOGLE_ADS_ENQUIRY_LABEL (optional Ads conversion labels)
 ```
 
 **Secrets** (set in Render dashboard, NOT committed):

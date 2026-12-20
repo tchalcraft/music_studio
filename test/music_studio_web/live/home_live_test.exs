@@ -38,9 +38,23 @@ defmodule MusicStudioWeb.HomeLiveTest do
       |> render_submit()
 
     assert html =~ "your inquiry has been sent"
+    assert_push_event(lv, "track", %{event: "enquiry_submitted", params: %{instrument: "piano"}})
 
     assert [%Leads.Lead{name: "Sam Learner", email: "sam@example.com", instrument: "piano"}] =
              Leads.list_leads()
+  end
+
+  test "a valid inquiry tracks the instrument only, no contact details", %{conn: conn} do
+    {:ok, lv, _html} = live(conn, ~p"/")
+
+    lv
+    |> form("form",
+      lead: %{name: "Sam Learner", email: "sam@example.com", instrument: "piano", message: "Hi"}
+    )
+    |> render_submit()
+
+    assert_push_event(lv, "track", %{params: params})
+    assert params == %{instrument: "piano"}
   end
 
   test "an invalid inquiry shows errors and persists nothing", %{conn: conn} do
@@ -53,6 +67,7 @@ defmodule MusicStudioWeb.HomeLiveTest do
 
     assert html =~ "must be a valid email"
     assert Leads.list_leads() == []
+    refute_push_event(lv, "track", _, 50)
   end
 
   test "the page includes meta tags for SEO", %{conn: conn} do

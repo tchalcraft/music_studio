@@ -593,7 +593,11 @@ defmodule MusicStudio.Scheduling do
         verb: "lesson_booked",
         subject_type: "lesson",
         subject_id: lesson.id,
-        metadata: %{"instrument" => params.instrument_slug, "online" => true}
+        metadata: %{
+          "instrument" => params.instrument_slug,
+          "duration_minutes" => params.duration_minutes,
+          "online" => true
+        }
       })
     end)
 

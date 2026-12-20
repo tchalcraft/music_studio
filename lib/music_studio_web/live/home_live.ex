@@ -13,6 +13,7 @@ defmodule MusicStudioWeb.HomeLive do
   alias MusicStudio.Leads.Lead
   alias MusicStudio.Leads.Notifier
   alias MusicStudioWeb.FormGuard
+  alias MusicStudioWeb.Tracking
 
   import MusicStudioWeb.FormGuard, only: [turnstile: 1]
 
@@ -56,6 +57,7 @@ defmodule MusicStudioWeb.HomeLive do
         {:noreply,
          socket
          |> assign(:sent, true)
+         |> Tracking.track(:enquiry_submitted, %{instrument: lead.instrument})
          |> assign_form(Leads.change_lead(%Lead{}))
          |> FormGuard.reset_widget()}
 
