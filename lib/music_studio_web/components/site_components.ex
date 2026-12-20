@@ -29,15 +29,18 @@ defmodule MusicStudioWeb.SiteComponents do
   end
 
   def site_footer(assigns) do
+    identity = MusicStudio.Scheduling.studio_identity()
+    assigns = assign(assigns, address: identity.address, email: identity.email)
+
     ~H"""
     <footer class="ms-footer">
       <div class="ms-container" style="padding-block:2rem">
         <p>
-          © {Date.utc_today().year} Tristan Chalcraft Music · Music lessons in the Greater
-          Vancouver area.
+          © {Date.utc_today().year} Tristan Chalcraft Music · Music lessons in White Rock, BC
         </p>
+        <p style="margin-top:0.5rem">{@address}</p>
         <p style="margin-top:0.5rem">
-          Email <a href="mailto:tchalcraftmusic@gmail.com">tchalcraftmusic@gmail.com</a>
+          Email <a id="footer-email" href={"mailto:" <> @email}>{@email}</a>
         </p>
       </div>
     </footer>

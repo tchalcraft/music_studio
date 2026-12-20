@@ -124,7 +124,10 @@ LiveView's `mount`/`render` to override a default.
 ### Structured data (JSON-LD)
 
 The root layout also emits a `MusicSchool` schema.org block (name, description, url, image,
-`areaServed` = White Rock, BC, `priceRange`), which helps search engines render a rich result.
+`address`, `areaServed` = White Rock, BC, `priceRange`), which helps search engines render a rich
+result. `address` is a `PostalAddress` (`streetAddress`, `addressLocality`, `addressRegion`,
+`addressCountry`) built from `Scheduling.studio_address_parts/0`, the same config
+(`studio_address_parts` in `config/config.exs`) the homepage block and the emails use.
 
 ### Sitemap & robots
 

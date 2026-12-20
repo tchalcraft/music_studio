@@ -30,6 +30,12 @@ defmodule MusicStudioWeb.PianoLessonsLiveTest do
     assert html =~ "Parents of young students"
   end
 
+  test "footer shows the studio location and street address", %{conn: conn} do
+    {:ok, _view, html} = live(conn, ~p"/piano-lessons")
+    assert html =~ "White Rock, BC"
+    assert html =~ "14826 Thrift Avenue"
+  end
+
   test "other pages keep the site-wide meta description", %{conn: conn} do
     {:ok, _view, html} = live(conn, ~p"/")
     assert html =~ ~s(name="description" content="In-person voice, piano, and guitar)

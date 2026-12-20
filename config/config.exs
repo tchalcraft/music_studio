@@ -123,6 +123,15 @@ config :music_studio, Oban,
 # Use the tzdata time zone database for DateTime math (Pacific slots, DST).
 config :elixir, :time_zone_database, Tzdata.TimeZoneDatabase
 
+# Studio address parts: the single place to edit the address. `studio_address` (emails,
+# invites), the homepage "Where to find us" block, and the JSON-LD PostalAddress all derive from it.
+studio_address_parts = [
+  street: "14826 Thrift Avenue",
+  locality: "White Rock",
+  region: "BC",
+  country: "CA"
+]
+
 # Scheduling / online booking defaults. Secrets (Google, Resend) are injected in
 # config/runtime.exs (prod) or config/dev.secret.exs (local); never commit them.
 config :music_studio, MusicStudio.Scheduling,
@@ -145,7 +154,17 @@ config :music_studio, MusicStudio.Scheduling,
   # teacher DB row (so a placeholder teacher email can never leak into an invite; see #11).
   # The `.ics`/calendar organizer presents as organizer_name <organizer_email>; the SMTP From
   # stays `notify_from` (must be a verified sender), with organizer_email as the email Reply-To.
-  studio_address: "14826 Thrift Avenue, White Rock, BC, Canada",
+  studio_address_parts: studio_address_parts,
+  studio_address:
+    Enum.join(
+      [
+        studio_address_parts[:street],
+        studio_address_parts[:locality],
+        studio_address_parts[:region],
+        "Canada"
+      ],
+      ", "
+    ),
   organizer_name: "Tristan Chalcraft Music",
   organizer_email: "tchalcraftmusic@gmail.com",
   website_url: nil,
