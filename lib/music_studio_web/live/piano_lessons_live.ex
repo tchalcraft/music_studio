@@ -8,16 +8,14 @@ defmodule MusicStudioWeb.PianoLessonsLive do
   import MusicStudioWeb.SiteComponents
 
   alias MusicStudio.Catalog
+  alias MusicStudioWeb.Prices
   alias MusicStudioWeb.Tracking
 
   @meta_description "Piano lessons in White Rock, BC for beginners, returning players, and kids, from a Capilano University piano diploma holder. In person at a local studio."
 
   @impl true
   def mount(_params, _session, socket) do
-    offerings =
-      Catalog.list_offerings()
-      |> Enum.filter(& &1.active)
-      |> Enum.sort_by(& &1.duration_minutes, :desc)
+    offerings = Catalog.list_offerings()
 
     {:ok,
      socket
@@ -27,9 +25,6 @@ defmodule MusicStudioWeb.PianoLessonsLive do
      |> assign(:offerings, offerings)
      |> assign(:lowest, Enum.min_by(offerings, & &1.price_cents, fn -> nil end))}
   end
-
-  defp dollars(cents) when rem(cents, 100) == 0, do: "$#{div(cents, 100)}"
-  defp dollars(cents), do: "$#{:erlang.float_to_binary(cents / 100, decimals: 2)}"
 
   @impl true
   def render(assigns) do
@@ -49,7 +44,7 @@ defmodule MusicStudioWeb.PianoLessonsLive do
               In-person piano lessons at a local studio, for beginners, returning players,
               and young students.
               <span :if={@lowest}>
-                Lessons from {dollars(@lowest.price_cents)} ({@lowest.duration_minutes} min).
+                Lessons from {Prices.dollars(@lowest.price_cents)} ({@lowest.duration_minutes} min).
               </span>
             </p>
             <div style="margin-top:2rem;display:flex;gap:0.75rem;flex-wrap:wrap;align-items:center">
@@ -117,7 +112,7 @@ defmodule MusicStudioWeb.PianoLessonsLive do
             <h2 class="ms-h2">Rates</h2>
             <div :if={@lowest} class="ms-card" style="margin-top:1.5rem;max-width:32rem">
               <p class="ms-lead">
-                Lessons from {dollars(@lowest.price_cents)} ({@lowest.duration_minutes} min)
+                Lessons from {Prices.dollars(@lowest.price_cents)} ({@lowest.duration_minutes} min)
               </p>
               <table class="ms-rates" style="margin-top:0.75rem">
                 <thead>
@@ -127,7 +122,7 @@ defmodule MusicStudioWeb.PianoLessonsLive do
                 </thead>
                 <tbody>
                   <tr :for={o <- @offerings}>
-                    <td>{o.duration_minutes} minutes</td><td>{dollars(o.price_cents)}</td>
+                    <td>{o.duration_minutes} minutes</td><td>{Prices.dollars(o.price_cents)}</td>
                   </tr>
                 </tbody>
               </table>

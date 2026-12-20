@@ -42,6 +42,9 @@ issues are `#N`, PRs are `PR #N`, and Fizzy cards are `Fizzy #N`.
   longer sleeps, so Neon may stay awake. CI only; nothing deploys.
 
 ### Changed
+- The homepage rates table and the JSON-LD `priceRange` now read the catalog (active offerings,
+  longest lesson first) instead of hard-coded prices, so they match `/book` and `/piano-lessons`
+  after any rate change. `priceRange` is omitted when there are no offerings. Refs #67.
 - Card checkout is mocked in dev; in production the pay page shows e-transfer instructions until
   card payments are switched on (`CARD_PAYMENTS_ENABLED=true`, after Stripe is activated).
 - The production database moves from Neon to **Supabase Free** (Postgres 17, us-west-2, through the

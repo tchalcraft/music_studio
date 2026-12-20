@@ -6,12 +6,73 @@ defmodule MusicStudioWeb.HomeLiveTest do
   alias MusicStudio.Leads
 
   test "renders the marketing sections and rates", %{conn: conn} do
+    {:ok, _} =
+      MusicStudio.Catalog.create_offering(%{
+        name: "60",
+        duration_minutes: 60,
+        price_cents: 7000,
+        active: true
+      })
+
     {:ok, _lv, html} = live(conn, ~p"/")
 
     assert html =~ "Music lessons for every age and stage."
     assert html =~ "Lessons &amp; Rates"
     assert html =~ "$70"
     assert html =~ "Payment by cash or e-transfer."
+  end
+
+  describe "catalog-driven rates" do
+    alias MusicStudio.Catalog
+
+    defp offering!(minutes, cents) do
+      {:ok, o} =
+        Catalog.create_offering(%{
+          name: "#{minutes}",
+          duration_minutes: minutes,
+          price_cents: cents,
+          active: true
+        })
+
+      o
+    end
+
+    # The JSON-LD lives in the root layout, which only a dead render (GET) includes.
+    defp json_ld(conn) do
+      html = conn |> get(~p"/") |> html_response(200)
+
+      [json] =
+        Regex.run(~r{<script[^>]*ld\+json[^>]*>(.*?)</script>}s, html, capture: :all_but_first)
+
+      Jason.decode!(json)
+    end
+
+    test "the rates table and priceRange follow the catalog, longest lesson first", %{conn: conn} do
+      offering!(30, 3500)
+      sixty = offering!(60, 7000)
+      offering!(45, 5000)
+      {:ok, _} = Catalog.update_offering(sixty, %{price_cents: 6000})
+
+      {:ok, view, _html} = live(conn, ~p"/")
+
+      rows = view |> element("table.ms-rates") |> render()
+      assert rows =~ ~r/60 minutes.*\$60.*45 minutes.*\$50.*30 minutes.*\$35/s
+      refute rows =~ "$70"
+      assert json_ld(conn)["priceRange"] == "$35–$60"
+    end
+
+    test "a single price renders as one figure", %{conn: conn} do
+      offering!(30, 3500)
+      assert json_ld(conn)["priceRange"] == "$35"
+    end
+
+    test "an empty catalog omits priceRange and still renders", %{conn: conn} do
+      {:ok, view, html} = live(conn, ~p"/")
+
+      assert has_element?(view, "table.ms-rates")
+      assert html =~ "Payment by cash or e-transfer."
+      refute Map.has_key?(json_ld(conn), "priceRange")
+    end
   end
 
   test "the homepage links to the booking page", %{conn: conn} do

@@ -13,6 +13,7 @@ defmodule MusicStudioWeb.HomeLive do
   alias MusicStudio.Leads.Lead
   alias MusicStudio.Leads.Notifier
   alias MusicStudioWeb.FormGuard
+  alias MusicStudioWeb.Prices
   alias MusicStudioWeb.Tracking
 
   import MusicStudioWeb.FormGuard, only: [turnstile: 1]
@@ -31,6 +32,7 @@ defmodule MusicStudioWeb.HomeLive do
      socket
      |> Tracking.enable()
      |> assign(:address, address)
+     |> assign(:offerings, MusicStudio.Catalog.list_offerings())
      |> assign(:maps_url, "https://www.google.com/maps/search/?api=1&query=" <> query)
      |> assign(:map_embed_url, "https://maps.google.com/maps?q=" <> query <> "&output=embed")
      |> assign(:page_title, "Voice, Piano & Guitar Lessons")
@@ -232,14 +234,8 @@ defmodule MusicStudioWeb.HomeLive do
                   </tr>
                 </thead>
                 <tbody>
-                  <tr>
-                    <td>60 minutes</td><td>$70</td>
-                  </tr>
-                  <tr>
-                    <td>45 minutes</td><td>$50</td>
-                  </tr>
-                  <tr>
-                    <td>30 minutes</td><td>$35</td>
+                  <tr :for={o <- @offerings}>
+                    <td>{o.duration_minutes} minutes</td><td>{Prices.dollars(o.price_cents)}</td>
                   </tr>
                 </tbody>
               </table>
