@@ -52,6 +52,18 @@ defmodule MusicStudioWeb.BookingLiveTest do
     assert html =~ "Piano"
   end
 
+  test "?instrument=piano preselects piano", %{conn: conn} do
+    {:ok, view, _html} = live(conn, "/book?instrument=piano")
+    assert has_element?(view, ~s(button[aria-pressed]), "Piano")
+    assert has_element?(view, ~s([aria-current="step"]), "Lesson")
+  end
+
+  test "an unknown ?instrument is ignored", %{conn: conn} do
+    {:ok, view, html} = live(conn, "/book?instrument=bogus")
+    assert html =~ "Book a lesson"
+    refute has_element?(view, ~s(button[aria-pressed]))
+  end
+
   test "the step bar shows all four steps with Lesson current on mount", %{conn: conn} do
     {:ok, view, html} = live(conn, "/book")
     assert html =~ "Schedule"

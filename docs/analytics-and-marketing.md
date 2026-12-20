@@ -74,7 +74,7 @@ The labels never make it render; they only add the Ads conversion hits. Both con
 `send_page_view: false`; page views are sent by `assets/js/tracking.js` on LiveView navigation.
 
 **Which pages carry the tag.** It renders only for LiveViews that call `Tracking.enable/1` in
-`mount/3` (today `/` and `/book`), and only inside the `:public_tracked` live_session in
+`mount/3` (today `/`, `/piano-lessons` and `/book`), and only inside the `:public_tracked` live_session in
 `router.ex`. The root layout re-renders only on a full page load, so the token/id pages
 (`/book/manage/:token`, `/invoices/:id/pay*`) sit in a separate `:private` live_session:
 navigating across the boundary forces a full load, and the tag drops off. **A page whose URL
@@ -117,8 +117,9 @@ photo as the default `og:image`) so every page is covered, with **per-page overr
 assigns: set `@meta_description`, `@og_title`, `@og_image`, `@og_type`, or `@canonical_url` in a
 LiveView's `mount`/`render` to override a default.
 
-> Today only the defaults are wired; individual LiveViews don't set per-page overrides yet.
-> That's the natural next step for page-specific SEO (e.g. a distinct description for `/book`).
+> `/piano-lessons` (`PianoLessonsLive`) is the first page with an override: it sets
+> `@meta_description`. Every other LiveView still uses the defaults; a distinct description for
+> `/book` is the natural next step for page-specific SEO.
 
 ### Structured data (JSON-LD)
 

@@ -23,6 +23,11 @@ issues are `#N`, PRs are `PR #N`, and Fizzy cards are `Fizzy #N`.
   No name, email or phone is ever sent. The Ads account had recorded 0 conversions.
   Refs #62 #63 #64 #57.
 - The server-side `lesson_booked` event now records `duration_minutes`.
+- A `/piano-lessons` landing page (who it's for, the Capilano piano diploma, what students learn,
+  catalog-driven rates and a booking CTA) so piano ads land on a page that matches them. It sets
+  its own meta description and opts into the Google tag. `/book?instrument=piano` (or any active
+  instrument slug) opens the booking form with that instrument preselected; unknown slugs are
+  ignored. The homepage piano card is richer and links to the new page. Closes #58.
 - Background jobs via Oban (no jobs scheduled yet).
 - Append-only audit log table.
 - `/admin` area behind the admin login.

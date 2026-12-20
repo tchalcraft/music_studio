@@ -42,6 +42,7 @@ defmodule MusicStudioWeb.Router do
     # Only public pages whose URL carries no token or id belong in :public_tracked.
     live_session :public_tracked do
       live "/", HomeLive
+      live "/piano-lessons", PianoLessonsLive
       live "/book", BookingLive
     end
 
