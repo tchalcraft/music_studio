@@ -121,6 +121,22 @@ LiveView's `mount`/`render` to override a default.
 > `@meta_description`. Every other LiveView still uses the defaults; a distinct description for
 > `/book` is the natural next step for page-specific SEO.
 
+### Canonical URLs and sitemaps
+
+`/`, `/book` and `/piano-lessons` each set `@canonical_url` (via `SEO.canonical_url/1`, built from
+`SITE_URL`) in `mount`, so the page emits `<link rel="canonical">` and a matching `og:url`. The
+canonical never carries a query string: `/book?instrument=piano` canonicalizes to `/book`.
+
+Two sitemaps exist. Beacon serves `/sitemap.xml` for its CMS pages. The hand-built LiveView pages
+are in `/sitemap-pages.xml` (`SitemapController`, route declared before the Beacon catch-all).
+`priv/static/robots.txt` is served by `Plug.Static`, so it wins over Beacon's robots, and lists
+both sitemaps. Beacon's `sitemap_index.xml` and generated robots only exist behind
+`Beacon.ProxyEndpoint`, which this app doesn't use.
+
+**Owner step:** submit `https://tristanchalcraftmusic.com/sitemap-pages.xml` in Google Search
+Console (Indexing, Sitemaps). Add a page to `@paths` in `SitemapController` when you add a new
+public page.
+
 ### Structured data (JSON-LD)
 
 The root layout also emits a `MusicSchool` schema.org block (name, description, url, image,

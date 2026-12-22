@@ -42,12 +42,14 @@ defmodule MusicStudioWeb.PianoLessonsLiveTest do
   end
 
   test "shows the starting rate and per-length rates from the catalog", %{conn: conn} do
-    {:ok, _view, html} = live(conn, ~p"/piano-lessons")
+    {:ok, view, _html} = live(conn, ~p"/piano-lessons")
 
-    assert html =~ "from $35"
-    assert html =~ "60 minutes"
-    assert html =~ "$70"
-    assert html =~ "$50"
+    rates = view |> element("#rates") |> render()
+
+    assert rates =~ "from $35"
+    assert rates =~ "60 minutes"
+    assert rates =~ "$70"
+    assert rates =~ "$50"
   end
 
   test "the starting rate follows catalog changes", %{conn: conn} do

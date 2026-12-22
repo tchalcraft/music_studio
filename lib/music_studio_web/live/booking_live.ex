@@ -31,6 +31,7 @@ defmodule MusicStudioWeb.BookingLive do
     {:ok,
      socket
      |> Tracking.enable()
+     |> assign(:canonical_url, MusicStudioWeb.SEO.canonical_url("/book"))
      |> assign(:page_title, "Book a lesson")
      |> assign(:step, :lesson)
      |> assign(:instruments, instruments)

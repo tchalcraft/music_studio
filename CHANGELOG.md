@@ -13,6 +13,10 @@ issues are `#N`, PRs are `PR #N`, and Fizzy cards are `Fizzy #N`.
 ## Unreleased
 
 ### Added
+- Canonical URLs on `/`, `/book` and `/piano-lessons` (`<link rel="canonical">` and `og:url`,
+  never with a query string), and a `/sitemap-pages.xml` listing those pages. `robots.txt` now
+  points at it and at Beacon's `/sitemap.xml`. Submit `sitemap-pages.xml` in Google Search
+  Console. Refs #58.
 - Google tag (GA4 + Google Ads) with conversion tracking: `booking_confirmed` (primary, with
   instrument, lesson length, cadence and per-lesson CAD value) and `enquiry_submitted`
   (secondary, instrument only). The tag renders only when `GA4_MEASUREMENT_ID` /
@@ -42,6 +46,9 @@ issues are `#N`, PRs are `PR #N`, and Fizzy cards are `Fizzy #N`.
   longer sleeps, so Neon may stay awake. CI only; nothing deploys.
 
 ### Changed
+- The homepage rates table and the JSON-LD `priceRange` now read the catalog (active offerings,
+  longest lesson first) instead of hard-coded prices, so they match `/book` and `/piano-lessons`
+  after any rate change. `priceRange` is omitted when there are no offerings. Refs #67.
 - Card checkout is mocked in dev; in production the pay page shows e-transfer instructions until
   card payments are switched on (`CARD_PAYMENTS_ENABLED=true`, after Stripe is activated).
 - The production database moves from Neon to **Supabase Free** (Postgres 17, us-west-2, through the
