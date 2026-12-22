@@ -17,7 +17,9 @@ defmodule MusicStudioWeb do
   those modules here.
   """
 
-  def static_paths, do: ~w(assets fonts images favicon.ico robots.txt)
+  # google38b9da1631de89c6.html is the Google Search Console ownership file. Google re-checks it
+  # periodically, so keep it served from the site root.
+  def static_paths, do: ~w(assets fonts images favicon.ico robots.txt google38b9da1631de89c6.html)
 
   def router do
     quote do
