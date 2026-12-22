@@ -82,6 +82,11 @@ defmodule MusicStudioWeb.GoogleTagsTest do
                MusicStudioWeb.Tracking.campaign_params()
     end
 
+    test "the piano lessons landing page renders the tag", %{conn: conn} do
+      html = conn |> get(~p"/piano-lessons") |> html_response(200)
+      assert html =~ "googletagmanager"
+    end
+
     test "an invoice pay page renders no Google script or tag meta", %{conn: conn} do
       {:ok, invoice} =
         MusicStudio.Billing.create_invoice(%{

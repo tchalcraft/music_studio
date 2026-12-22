@@ -16,6 +16,7 @@ defmodule MusicStudioWeb.HomeLive do
   alias MusicStudioWeb.Tracking
 
   import MusicStudioWeb.FormGuard, only: [turnstile: 1]
+  import MusicStudioWeb.SiteComponents
 
   on_mount FormGuard
 
@@ -90,18 +91,7 @@ defmodule MusicStudioWeb.HomeLive do
     <div class="ms-root">
       <%!-- This page doesn't use Layouts.app, so render flash messages here. --%>
       <Layouts.flash_group flash={@flash} />
-      <header class="ms-nav">
-        <div class="ms-container ms-nav__inner">
-          <a href="#top" class="ms-nav__brand">Tristan Chalcraft Music</a>
-          <nav class="ms-nav__links">
-            <a class="ms-nav__link" href="#about">About</a>
-            <a class="ms-nav__link" href="#lessons">Lessons &amp; Rates</a>
-            <a class="ms-nav__link" href="#booking">Booking</a>
-            <a class="ms-nav__link" href="#contact">Contact</a>
-          </nav>
-          <.link navigate={~p"/book"} class="ms-btn ms-btn--primary">Book a session</.link>
-        </div>
-      </header>
+      <.site_header prefix="" />
 
       <main id="top">
         <%!-- Hero --%>
@@ -193,7 +183,7 @@ defmodule MusicStudioWeb.HomeLive do
                   styles — from first lessons to audition prep.
                 </p>
               </div>
-              <div class="ms-card">
+              <div id="piano" class="ms-card">
                 <div class="ms-card__title" style="display:flex;align-items:center;gap:0.5rem">
                   <span style="color:var(--ms-accent-text);display:inline-flex">
                     <.icon name="hero-musical-note" class="size-5" />
@@ -201,9 +191,17 @@ defmodule MusicStudioWeb.HomeLive do
                   Piano
                 </div>
                 <p class="ms-prose" style="margin-top:0.5rem">
-                  Fundamentals, reading, and musicianship at the keyboard, tailored to
-                  each student's goals and pace.
+                  Beginners to returning players, kids and adults: reading music, technique,
+                  and musicianship at the keyboard, tailored to each student's goals and pace.
                 </p>
+                <div style="margin-top:1rem;display:flex;gap:0.75rem;flex-wrap:wrap">
+                  <.link navigate={~p"/book?instrument=piano"} class="ms-btn ms-btn--primary">
+                    Book a piano lesson
+                  </.link>
+                  <.link navigate={~p"/piano-lessons"} class="ms-btn ms-btn--ghost">
+                    More about piano lessons
+                  </.link>
+                </div>
               </div>
               <div class="ms-card">
                 <div class="ms-card__title" style="display:flex;align-items:center;gap:0.5rem">
@@ -368,17 +366,7 @@ defmodule MusicStudioWeb.HomeLive do
         </section>
       </main>
 
-      <footer class="ms-footer">
-        <div class="ms-container" style="padding-block:2rem">
-          <p>
-            © {Date.utc_today().year} Tristan Chalcraft Music · Music lessons in the Greater
-            Vancouver area.
-          </p>
-          <p style="margin-top:0.5rem">
-            Email <a href="mailto:tchalcraftmusic@gmail.com">tchalcraftmusic@gmail.com</a>
-          </p>
-        </div>
-      </footer>
+      <.site_footer />
     </div>
     """
   end

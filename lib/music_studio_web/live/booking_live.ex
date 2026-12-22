@@ -18,7 +18,7 @@ defmodule MusicStudioWeb.BookingLive do
   @steps [lesson: "Lesson", schedule: "Schedule", details: "Your details", done: "Confirmed"]
 
   @impl true
-  def mount(_params, _session, socket) do
+  def mount(params, _session, socket) do
     durations =
       Catalog.list_offerings()
       |> Enum.filter(& &1.active)
@@ -26,14 +26,16 @@ defmodule MusicStudioWeb.BookingLive do
       |> Enum.uniq()
       |> Enum.sort()
 
+    instruments = Catalog.list_instruments()
+
     {:ok,
      socket
      |> Tracking.enable()
      |> assign(:page_title, "Book a lesson")
      |> assign(:step, :lesson)
-     |> assign(:instruments, Catalog.list_instruments())
+     |> assign(:instruments, instruments)
      |> assign(:durations, durations)
-     |> assign(:instrument_slug, nil)
+     |> assign(:instrument_slug, preselected_instrument(params, instruments))
      |> assign(:duration_minutes, nil)
      |> assign(:slots, [])
      |> assign(:slots_by_day, %{})
@@ -51,6 +53,13 @@ defmodule MusicStudioWeb.BookingLive do
      |> assign(:booked_series, nil)
      |> assign(:form, to_form(%{"name" => "", "email" => "", "phone" => ""}, as: :booking))}
   end
+
+  # `/book?instrument=piano` arrives with an instrument chosen; unknown slugs are ignored.
+  defp preselected_instrument(%{"instrument" => slug}, instruments) when is_binary(slug) do
+    if Enum.any?(instruments, &(&1.slug == slug)), do: slug
+  end
+
+  defp preselected_instrument(_params, _instruments), do: nil
 
   # Lesson selection is via boxes (pick_instrument / pick_duration). "choose" is retained
   # as a change-based path (and for tests); both share load_and_schedule/1.

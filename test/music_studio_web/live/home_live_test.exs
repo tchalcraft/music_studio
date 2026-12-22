@@ -22,6 +22,14 @@ defmodule MusicStudioWeb.HomeLiveTest do
     assert has_element?(view, ~s(a[href="/book"]))
   end
 
+  test "the piano card links to booking with piano and to the piano page", %{conn: conn} do
+    {:ok, view, _html} = live(conn, ~p"/")
+
+    assert has_element?(view, "#piano")
+    assert has_element?(view, ~s(#piano a[href="/book?instrument=piano"]), "Book a piano lesson")
+    assert has_element?(view, ~s(#piano a[href="/piano-lessons"]), "More about piano lessons")
+  end
+
   test "a valid inquiry persists a lead and shows confirmation", %{conn: conn} do
     {:ok, lv, _html} = live(conn, ~p"/")
 
