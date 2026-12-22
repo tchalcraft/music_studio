@@ -60,6 +60,8 @@ defmodule MusicStudioWeb.SEO do
   Renders JSON-LD structured data for a local music school/business.
   """
   def music_school_schema(assigns) do
+    parts = MusicStudio.Scheduling.studio_address_parts()
+
     schema = %{
       "@context" => "https://schema.org",
       "@type" => "MusicSchool",
@@ -67,6 +69,13 @@ defmodule MusicStudioWeb.SEO do
       "description" => @site_description,
       "url" => @site_url,
       "image" => url_for_image(@default_image),
+      "address" => %{
+        "@type" => "PostalAddress",
+        "streetAddress" => parts[:street],
+        "addressLocality" => parts[:locality],
+        "addressRegion" => parts[:region],
+        "addressCountry" => parts[:country]
+      },
       "areaServed" => %{
         "@type" => "City",
         "name" => "White Rock",

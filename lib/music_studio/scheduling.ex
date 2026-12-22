@@ -569,6 +569,13 @@ defmodule MusicStudio.Scheduling do
     %{name: cfg(:organizer_name), email: cfg(:organizer_email), address: cfg(:studio_address)}
   end
 
+  @doc """
+  Structured studio address (`:street`, `:locality`, `:region`, `:country`) for the homepage
+  and JSON-LD, sourced from the same config as `studio_identity/0`.
+  """
+  @spec studio_address_parts() :: keyword()
+  def studio_address_parts, do: cfg(:studio_address_parts)
+
   # --- internals ---
 
   defp after_booking(lesson, teacher, instrument, params, ends_at) do

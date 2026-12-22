@@ -90,4 +90,55 @@ defmodule MusicStudioWeb.HomeLiveTest do
     assert html =~ "@context"
     assert html =~ "MusicSchool"
   end
+
+  describe "location cue" do
+    test "shows the address, a Google Maps link and an embedded map", %{conn: conn} do
+      {:ok, view, html} = live(conn, ~p"/")
+
+      assert has_element?(view, "address", "14826 Thrift Avenue")
+
+      encoded = URI.encode_www_form("14826 Thrift Avenue, White Rock, BC, Canada")
+
+      assert has_element?(
+               view,
+               ~s(a[href="https://www.google.com/maps/search/?api=1&query=#{encoded}"][target="_blank"][rel="noopener"]),
+               "Open in Google Maps"
+             )
+
+      assert has_element?(
+               view,
+               ~s(iframe[src="https://maps.google.com/maps?q=#{encoded}&output=embed"][loading="lazy"][title="Map showing the studio location"][referrerpolicy="strict-origin-when-cross-origin"])
+             )
+
+      refute html =~ ~r/tel:/
+    end
+
+    test "the footer names White Rock, not Greater Vancouver", %{conn: conn} do
+      {:ok, view, html} = live(conn, ~p"/")
+
+      assert has_element?(view, "footer", "Music lessons in White Rock, BC")
+      assert has_element?(view, "footer", "14826 Thrift Avenue")
+
+      email = MusicStudio.Scheduling.studio_identity().email
+      assert has_element?(view, ~s(footer a#footer-email[href="mailto:#{email}"]), email)
+      refute html =~ "Greater"
+    end
+
+    test "the JSON-LD carries a PostalAddress", %{conn: conn} do
+      html = conn |> get(~p"/") |> html_response(200)
+
+      [json] =
+        Regex.run(~r{<script[^>]*ld\+json[^>]*>(.*?)</script>}s, html, capture: :all_but_first)
+
+      address = json |> Jason.decode!() |> Map.fetch!("address")
+
+      assert address == %{
+               "@type" => "PostalAddress",
+               "streetAddress" => "14826 Thrift Avenue",
+               "addressLocality" => "White Rock",
+               "addressRegion" => "BC",
+               "addressCountry" => "CA"
+             }
+    end
+  end
 end

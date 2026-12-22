@@ -28,6 +28,10 @@ issues are `#N`, PRs are `PR #N`, and Fizzy cards are `Fizzy #N`.
   its own meta description and opts into the Google tag. `/book?instrument=piano` (or any active
   instrument slug) opens the booking form with that instrument preselected; unknown slugs are
   ignored. The homepage piano card is richer and links to the new page. Closes #58.
+- The homepage has a "Where to find us" block with the studio address, a Google Maps link and a
+  keyless map embed, and the footer now says White Rock, BC and shows the address. The JSON-LD
+  `MusicSchool` block carries a `PostalAddress`. The address is set once in config and the email
+  `studio_address` is derived from it. Closes #60.
 - Background jobs via Oban (no jobs scheduled yet).
 - Append-only audit log table.
 - `/admin` area behind the admin login.

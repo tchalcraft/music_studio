@@ -24,9 +24,15 @@ defmodule MusicStudioWeb.HomeLive do
 
   @impl true
   def mount(_params, _session, socket) do
+    address = MusicStudio.Scheduling.studio_identity().address
+    query = URI.encode_www_form(address)
+
     {:ok,
      socket
      |> Tracking.enable()
+     |> assign(:address, address)
+     |> assign(:maps_url, "https://www.google.com/maps/search/?api=1&query=" <> query)
+     |> assign(:map_embed_url, "https://maps.google.com/maps?q=" <> query <> "&output=embed")
      |> assign(:page_title, "Voice, Piano & Guitar Lessons")
      |> assign(:sent, false)
      |> assign_form(Leads.change_lead(%Lead{}))}
@@ -260,6 +266,34 @@ defmodule MusicStudioWeb.HomeLive do
             <div style="margin-top:1.5rem">
               <.link navigate={~p"/book"} class="ms-btn ms-btn--primary">Book a session</.link>
             </div>
+          </div>
+        </section>
+
+        <%!-- Where to find us --%>
+        <section id="location" class="ms-section">
+          <div class="ms-container" style="max-width:38rem">
+            <p class="ms-eyebrow">Location</p>
+            <h2 class="ms-h2" style="margin-top:0.75rem">Where to find us</h2>
+            <address class="ms-prose" style="margin-top:0.75rem;font-style:normal">
+              {@address}
+            </address>
+            <p style="margin-top:0.75rem">
+              <a
+                href={@maps_url}
+                target="_blank"
+                rel="noopener"
+                class="ms-btn ms-btn--ghost"
+              >
+                Open in Google Maps
+              </a>
+            </p>
+            <iframe
+              src={@map_embed_url}
+              title="Map showing the studio location"
+              loading="lazy"
+              referrerpolicy="strict-origin-when-cross-origin"
+              style="margin-top:1rem;width:100%;aspect-ratio:4/3;border:0;border-radius:0.75rem"
+            ></iframe>
           </div>
         </section>
 
