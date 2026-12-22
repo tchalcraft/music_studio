@@ -287,4 +287,154 @@ defmodule MusicStudioWeb.BookingLiveTest do
     html = render_click(view, "prev_month", %{})
     assert html =~ Calendar.strftime(start_month, "%B %Y")
   end
+
+  describe "conversion tracking" do
+    @allowed ~w(cadence currency instrument lesson_length_min value)a
+
+    defp book_params,
+      do: %{"booking" => %{"name" => "Sam Lee", "email" => "sam@example.com", "phone" => "604"}}
+
+    test "a single booking pushes booking_confirmed with only allowlisted params", %{conn: conn} do
+      stub_far_future()
+      {:ok, view, _} = live(conn, "/book")
+      render_change(view, "choose", %{"instrument_slug" => "piano", "duration_minutes" => "60"})
+      render_click(view, "pick_slot", %{"start" => @first_slot_iso})
+      render_submit(view, "book", book_params())
+
+      assert_push_event(view, "track", %{event: "booking_confirmed", params: params})
+
+      assert params == %{
+               instrument: "piano",
+               lesson_length_min: 60,
+               cadence: "once",
+               value: 70.0,
+               currency: "CAD"
+             }
+
+      assert Enum.sort(Map.keys(params)) == @allowed
+      refute inspect(params) =~ "Sam"
+      refute inspect(params) =~ "example.com"
+      refute inspect(params) =~ "604"
+    end
+
+    test "a series pushes one booking_confirmed with its cadence", %{conn: conn} do
+      stub_far_future()
+      {:ok, view, _} = live(conn, "/book")
+      render_change(view, "choose", %{"instrument_slug" => "piano", "duration_minutes" => "60"})
+      render_change(view, "set_cadence", %{"cadence" => "weekly"})
+      render_click(view, "pick_pattern", %{"start" => @first_slot_iso})
+      render_click(view, "to_details", %{})
+      render_submit(view, "book", book_params())
+
+      assert_push_event(view, "track", %{event: "booking_confirmed", params: params})
+      assert params.cadence == "weekly"
+      assert params.instrument == "piano"
+      assert params.lesson_length_min == 60
+      assert Enum.sort(Map.keys(params)) == @allowed
+    end
+
+    # set_cadence takes whatever the client sends; only a known cadence may reach Google.
+    test "an unknown cadence is dropped from booking_confirmed", %{conn: conn} do
+      stub_far_future()
+      {:ok, view, _} = live(conn, "/book")
+      render_change(view, "choose", %{"instrument_slug" => "piano", "duration_minutes" => "60"})
+      render_change(view, "set_cadence", %{"cadence" => "sam@example.com"})
+      render_click(view, "pick_pattern", %{"start" => @first_slot_iso})
+      render_click(view, "to_details", %{})
+      render_submit(view, "book", book_params())
+
+      assert_push_event(view, "track", %{event: "booking_confirmed", params: params})
+      refute Map.has_key?(params, :cadence)
+      assert Enum.sort(Map.keys(params)) == @allowed -- [:cadence]
+      refute inspect(params) =~ "example.com"
+    end
+
+    test "value and currency are omitted when the offering has no price", %{conn: conn} do
+      stub_far_future()
+      {:ok, view, _} = live(conn, "/book")
+      render_change(view, "choose", %{"instrument_slug" => "piano", "duration_minutes" => "60"})
+      render_click(view, "pick_slot", %{"start" => @first_slot_iso})
+
+      for o <- Catalog.list_offerings(), do: Catalog.update_offering(o, %{price_cents: 0})
+      render_submit(view, "book", book_params())
+
+      assert_push_event(view, "track", %{event: "booking_confirmed", params: params})
+      assert Enum.sort(Map.keys(params)) == [:cadence, :instrument, :lesson_length_min]
+    end
+
+    test "a missing name pushes nothing", %{conn: conn} do
+      stub_far_future()
+      {:ok, view, _} = live(conn, "/book")
+      render_change(view, "choose", %{"instrument_slug" => "piano", "duration_minutes" => "60"})
+      render_click(view, "pick_slot", %{"start" => @first_slot_iso})
+
+      render_submit(view, "book", %{"booking" => %{"name" => "", "email" => "", "phone" => ""}})
+      refute_push_event(view, "track", _, 50)
+    end
+
+    test "a taken slot pushes nothing", %{conn: conn} do
+      stub_google(fn conn ->
+        case conn.method do
+          "GET" ->
+            Req.Test.json(conn, %{
+              "items" => [
+                %{
+                  "start" => %{"dateTime" => "2027-01-05T15:00:00-08:00"},
+                  "end" => %{"dateTime" => "2027-01-05T17:00:00-08:00"}
+                }
+              ]
+            })
+
+          _ ->
+            conn |> Plug.Conn.put_status(500) |> Req.Test.json(%{"error" => "boom"})
+        end
+      end)
+
+      {:ok, view, _} = live(conn, "/book")
+      render_change(view, "choose", %{"instrument_slug" => "piano", "duration_minutes" => "60"})
+      render_click(view, "pick_slot", %{"start" => @first_slot_iso})
+
+      # Take the slot out from under the visitor with a first booking.
+      {:ok, _} =
+        MusicStudio.Scheduling.create_booking(%{
+          instrument_slug: "piano",
+          duration_minutes: 60,
+          starts_at: ~U[2027-01-05 23:00:00Z],
+          name: "Other",
+          email: "o@example.com",
+          phone: ""
+        })
+
+      render_submit(view, "book", book_params())
+      refute_push_event(view, "track", _, 50)
+    end
+
+    test "a rejected Turnstile token pushes nothing", %{conn: conn} do
+      original = Application.get_env(:music_studio, :turnstile)
+
+      Application.put_env(:music_studio, :turnstile,
+        site_key: "site-key",
+        secret_key: "secret-key",
+        req_options: [plug: {Req.Test, MusicStudio.Turnstile}]
+      )
+
+      on_exit(fn -> Application.put_env(:music_studio, :turnstile, original) end)
+
+      stub_far_future()
+      {:ok, view, _} = live(conn, "/book")
+      render_change(view, "choose", %{"instrument_slug" => "piano", "duration_minutes" => "60"})
+      render_click(view, "pick_slot", %{"start" => @first_slot_iso})
+
+      Req.Test.stub(MusicStudio.Turnstile, &Req.Test.json(&1, %{"success" => false}))
+      Req.Test.allow(MusicStudio.Turnstile, self(), view.pid)
+
+      render_submit(
+        view,
+        "book",
+        Map.put(book_params(), "cf-turnstile-response", "bad-token")
+      )
+
+      refute_push_event(view, "track", _, 50)
+    end
+  end
 end

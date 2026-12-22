@@ -12,16 +12,17 @@ issues are `#N`, PRs are `PR #N`, and Fizzy cards are `Fizzy #N`.
 
 ## Unreleased
 
-### Changed
-- Card checkout is mocked in dev; in production the pay page shows e-transfer instructions until
-  card payments are switched on (`CARD_PAYMENTS_ENABLED=true`, after Stripe is activated).
-- The production database moves from Neon to **Supabase Free** (Postgres 17, us-west-2, through the
-  Supavisor session pooler). Render Starter is always on, which pinned Neon awake at about 6 CU-h/day
-  against its 100/month cap. Supabase has no compute meter. The DB connection trusts Supabase's root CA
-  (`priv/certs/`) as well as the OS store, so it still verifies the server and works on either host.
-  `render.yaml` now says `plan: starter`, and CI tests on Postgres 17.
-
 ### Added
+- Google tag (GA4 + Google Ads) with conversion tracking: `booking_confirmed` (primary, with
+  instrument, lesson length, cadence and per-lesson CAD value) and `enquiry_submitted`
+  (secondary, instrument only). The tag renders only when `GA4_MEASUREMENT_ID` /
+  `GOOGLE_ADS_ID` are set, and only on pages that opt in with `Tracking.enable/1` (today `/` and
+  `/book`, in the `:public_tracked` live_session), never on token/id pages like
+  `/book/manage/:token` or the invoice pay pages. `page_location` is redacted to origin + path,
+  keeping only the ad-click ids and UTM tags (`gclid`, `gbraid`, `wbraid`, `utm_*`) and no hash.
+  No name, email or phone is ever sent. The Ads account had recorded 0 conversions.
+  Refs #62 #63 #64 #57.
+- The server-side `lesson_booked` event now records `duration_minutes`.
 - Background jobs via Oban (no jobs scheduled yet).
 - Append-only audit log table.
 - `/admin` area behind the admin login.
@@ -30,6 +31,15 @@ issues are `#N`, PRs are `PR #N`, and Fizzy cards are `Fizzy #N`.
   usage to #51 and fails, which emails the owner, when the burn is above 3.2 CU-h/day, the
   month-end projection is above the 100 CU-h free cap, or usage reaches 80. Render Starter no
   longer sleeps, so Neon may stay awake. CI only; nothing deploys.
+
+### Changed
+- Card checkout is mocked in dev; in production the pay page shows e-transfer instructions until
+  card payments are switched on (`CARD_PAYMENTS_ENABLED=true`, after Stripe is activated).
+- The production database moves from Neon to **Supabase Free** (Postgres 17, us-west-2, through the
+  Supavisor session pooler). Render Starter is always on, which pinned Neon awake at about 6 CU-h/day
+  against its 100/month cap. Supabase has no compute meter. The DB connection trusts Supabase's root CA
+  (`priv/certs/`) as well as the OS store, so it still verifies the server and works on either host.
+  `render.yaml` now says `plan: starter`, and CI tests on Postgres 17.
 
 ### Security
 - Stricter Stripe fulfillment checks. Unpaid sessions, currency or livemode mismatches, and

@@ -59,3 +59,14 @@ services:
         sync: false
       - key: TURNSTILE_SECRET_KEY
         sync: false
+      # Google tag. Only GA4_MEASUREMENT_ID / GOOGLE_ADS_ID gate rendering: with both unset
+      # no tag renders. The two labels only enable the Ads conversion hits (they need
+      # GOOGLE_ADS_ID) and never make the tag render on their own.
+      - key: GA4_MEASUREMENT_ID  # G-XXXX
+        sync: false
+      - key: GOOGLE_ADS_ID       # AW-XXXX, the Ads conversion account
+        sync: false
+      - key: GOOGLE_ADS_BOOKING_LABEL  # Ads conversion label for booking_confirmed
+        sync: false
+      - key: GOOGLE_ADS_ENQUIRY_LABEL  # Ads conversion label for enquiry_submitted
+        sync: false

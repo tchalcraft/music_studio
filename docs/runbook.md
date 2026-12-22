@@ -232,6 +232,8 @@ services:
       - STRIPE_SECRET_KEY        # ← Required at boot (runtime.exs raises without it)
       - STRIPE_PUBLISHABLE_KEY / STRIPE_WEBHOOK_SECRET
       - GOOGLE_SERVICE_ACCOUNT_KEY / GOOGLE_AVAILABILITY_CALENDAR_ID (optional)
+      - GA4_MEASUREMENT_ID / GOOGLE_ADS_ID (optional; neither set = no Google tag renders)
+      - GOOGLE_ADS_BOOKING_LABEL / GOOGLE_ADS_ENQUIRY_LABEL (optional Ads conversion labels)
 ```
 
 **Secrets** (set in Render dashboard, NOT committed):
@@ -680,6 +682,10 @@ npx bombadil browser test --time-limit=2m https://tristanchalcraftmusic.com
 | `GOOGLE_SERVICE_ACCOUNT_KEY` | No | Service account JSON key (optional; bookings work without it) |
 | `GOOGLE_TARGET_CALENDAR_ID` | No | Calendar to write events to (optional) |
 | `GOOGLE_AVAILABILITY_CALENDAR_ID` | No | Availability calendar (optional, currently unused) |
+| `GA4_MEASUREMENT_ID` | No | GA4 id (`G-…`); with `GOOGLE_ADS_ID`, the only vars that make the Google tag render |
+| `GOOGLE_ADS_ID` | No | Google Ads account (`AW-…`); either id set = the tag renders on opted-in pages |
+| `GOOGLE_ADS_BOOKING_LABEL` | No | Ads conversion label for `booking_confirmed` (needs `GOOGLE_ADS_ID`) |
+| `GOOGLE_ADS_ENQUIRY_LABEL` | No | Ads conversion label for `enquiry_submitted` (needs `GOOGLE_ADS_ID`) |
 
 ---
 

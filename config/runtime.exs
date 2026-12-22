@@ -72,6 +72,14 @@ if config_env() == :prod do
     site_key: System.get_env("TURNSTILE_SITE_KEY"),
     secret_key: System.get_env("TURNSTILE_SECRET_KEY")
 
+  # Google tag (GA4 + Google Ads conversions). Every id is optional; with none set the root
+  # layout renders no Google script at all (see MusicStudioWeb.Tracking).
+  config :music_studio, :google_tags,
+    ga4_id: System.get_env("GA4_MEASUREMENT_ID"),
+    ads_id: System.get_env("GOOGLE_ADS_ID"),
+    ads_booking_label: System.get_env("GOOGLE_ADS_BOOKING_LABEL"),
+    ads_enquiry_label: System.get_env("GOOGLE_ADS_ENQUIRY_LABEL")
+
   # Where new-inquiry notifications go in production. Set INQUIRY_TO_EMAIL (and
   # optionally INQUIRY_FROM_EMAIL) in the environment; never commit real addresses.
   if to_addr = System.get_env("INQUIRY_TO_EMAIL") do
